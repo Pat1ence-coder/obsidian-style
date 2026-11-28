@@ -83,14 +83,14 @@ body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-mod
 body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(255,255,255,.12);}
 
 body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
-  --aw-trans-shell: rgba(20,21,27,.05);
+  --aw-trans-shell: rgba(20,20,20,.05);
   --aw-trans-control: rgba(255,255,255,.08);
   --aw-trans-rim: rgba(255,255,255,.14);
   --aw-trans-line: rgba(255,255,255,.07);
-  --workspace-background-translucent: rgba(17,18,22,.005);
+  --workspace-background-translucent: rgba(20,20,20,.005);
 }
-body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,21,27,.02);}
-body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,21,27,.12);}
+body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.02);}
+body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.12);}
 
 @media screen {
   #startup-snapshot ~ .app-container {opacity: 0;}
@@ -203,6 +203,16 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
 
 @media (prefers-reduced-transparency: reduce) {
   body.aw-glass .app-container::before {display: none;}
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal),
+  body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
+    --aw-trans-shell: var(--ds-bg);
+    --workspace-background-translucent: var(--ds-bg);
+    background: var(--ds-bg) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
+    :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    background: var(--ds-bg) !important;
+  }
 }
 @media (forced-colors:active) {
   body.aw-glass .app-container::before {display: none;}
