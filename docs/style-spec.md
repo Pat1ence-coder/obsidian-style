@@ -44,7 +44,7 @@ PDF 中文正文使用宋体，英文使用 Times New Roman；中文标题使用
 
 浮层与卡片材质：菜单、弹窗、提示框和看板卡片保持不透明，表面为 --ds-frost（微颗粒 + 微光 + 纸面色），配顶部高光（--ds-glass-highlight）、发丝描边（--ds-glass-edge）与三级柔和阴影（--ds-elev-1 至 --ds-elev-3）。凹陷部件（分段控件轨道、搜索框、进度条底槽、代码块）使用 --ds-inset-bg 与内阴影 --ds-inset。全项目样式（含弹窗遮罩）不使用 backdrop-filter，避免半透明窗口下产生合成层重影或黑底。
 
-整窗平铺外壳（shell.css）：左右侧栏、功能区、标签栏、笔记区和状态栏处于同一连续平面，不设悬浮卡片边距、圆角外框或常驻竖向分栏线；分栏拖拽手柄静止透明（--divider-color: transparent），仅悬停或按住时显色；笔记顶部面包屑标题（.view-header-title-container）默认隐藏，悬停页眉时渐显；当前标签为垂直居中的扁平透镜块，底部状态栏无描边。桌面端默认启用收起侧栏边缘悬停滑出（停靠触发带避开顶栏窗口按钮，不透明纸面画在 `::before` 上，零 `backdrop-filter`，可通过 `aw-sidebar-hover-off` 关闭）与左侧功能区自动隐藏（悬停或随左抽屉同步滑出，展开态左侧栏让出宽度，可通过 `aw-ribbon-hide-off` 关闭）。中文排版（typography.css）默认启用 `text-autospace: normal`（代码、公式与 frontmatter 设为 `no-autospace`）、阅读视图段落 `text-wrap: pretty` 与标题 `text-wrap: balance`。
+整窗平铺外壳（shell.css）：左右侧栏、功能区、标签栏、笔记区和状态栏处于同一连续平面，不设悬浮卡片边距、圆角外框或常驻竖向分栏线；分栏拖拽手柄静止透明（--divider-color: transparent），仅悬停或按住时显色；笔记顶部面包屑标题（.view-header-title-container）默认隐藏，悬停页眉时渐显；当前标签为垂直居中的扁平透镜块，底部状态栏无描边。左侧功能区与左右侧栏保持静态显式开关，不做边缘悬停滑出或自动隐藏推挤；展开态侧栏保持安全最小宽度（默认 204px，macOS 隐藏顶栏且关闭功能区时左侧 248px）防止窄拖按钮碰撞。中文排版（typography.css）默认启用 `text-autospace: normal`（代码、公式与 frontmatter 设为 `no-autospace`）、阅读视图段落 `text-wrap: pretty` 与标题 `text-wrap: balance`。
 
 整窗类纸与半透明玻璃（window-glass.css、window-glass.js）：
 

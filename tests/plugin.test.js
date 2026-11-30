@@ -214,7 +214,7 @@ test('new notes count only after the vault finishes loading, when opened right a
 });
 
 test('appearance is a body class: applied on load, stale palette and style classes from older versions removed, all removed on unload',async()=>{
-  const {plugin,classes}=fixture();classes.add('aw-palette-sand');classes.add('aw-style-card');
+  const {plugin,classes}=fixture();classes.add('aw-palette-sand');classes.add('aw-style-card');classes.add('aw-sidebar-hover-off');classes.add('aw-ribbon-hide-off');
   plugin.initialData={...Core.emptyData(),settings:{...Core.DEFAULT_SETTINGS,palette:'celadon'}};
   await plugin.onload();
   assert.deepEqual([...classes].sort(),['aw-caption-normal','aw-glass','aw-glass-fog-normal','aw-smooth-caret','theme-light']);
@@ -222,10 +222,6 @@ test('appearance is a body class: applied on load, stale palette and style class
   assert.equal(plugin.commands['cycle-style'],undefined,'one interface style, no switch');assert.equal(plugin.setStyle,undefined);
   plugin.data.settings.smoothCaret=false;plugin.applyAppearanceEverywhere();assert.equal(classes.has('aw-smooth-caret'),false);
   plugin.data.settings.smoothCaret=true;plugin.applyAppearanceEverywhere();assert.equal(classes.has('aw-smooth-caret'),true);
-  plugin.data.settings.sidebarHover=false;plugin.data.settings.autoHideRibbon=false;plugin.applyAppearanceEverywhere();
-  assert.ok(classes.has('aw-sidebar-hover-off')&&classes.has('aw-ribbon-hide-off'));
-  plugin.data.settings.sidebarHover=true;plugin.data.settings.autoHideRibbon=true;plugin.applyAppearanceEverywhere();
-  assert.ok(!classes.has('aw-sidebar-hover-off')&&!classes.has('aw-ribbon-hide-off'));
   plugin.onunload();assert.deepEqual([...classes],['theme-light']);await plugin.saveQueue;
 });
 

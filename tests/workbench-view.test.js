@@ -132,7 +132,14 @@ test('document snippet ships flat borderless chrome with opaque floats and a scr
   assert.doesNotMatch(css,/url\(["']?https?:/);
   assert.match(css,/@media screen \{\s*\.callout\[data-callout="figure"\] \{--aw-figure-max-width: 720px/);
   assert.match(css,/img:not\(\[width\]\) \{max-width:min\(100%, var\(--aw-figure-max-width\)\);\}/);
+  assert.match(css,/\.callout\[data-callout="figure"\] img:not\(\[width\]\) \{max-height:var\(--aw-figure-max-height\);object-fit:contain;\}/,'explicit-width portraits are never letterboxed by max-height');
+  assert.match(css,/\.callout\[data-callout="figure"\] > \.callout-content \{[^}]*overflow:visible;/,'callout-content never clips the 1px outer image hairline');
+  assert.match(css,/\.cm-embed-block:has\(> \.callout\[data-callout="figure"\]\) \{overflow:visible;\}/,'Live Preview embed block never clips figure edges or floating bar');
+  assert.match(css,/\[data-callout-metadata="grid-1"\] \{--aw-figure-columns:1;--aw-figure-cell-max:var\(--aw-figure-max-width\);\}/,'grid-1 uses the single-figure 720px cap instead of 420px');
   assert.match(css,/\[data-callout-metadata\^="grid-"\] \.image-embed:has\(> img:not\(\[width\]\)\) \{width:auto;\}/,'in a grid the embed hugs its image, so the resize dot sits on the image corner');
+  assert.match(css,/\[data-callout-metadata\^="mosaic-"\] \.image-embed:has\(> img:not\(\[width\]\)\) \{width:auto;\}/,'in a mosaic the embed also hugs its image so tall portraits never letterbox');
+  assert.match(css,/body\.theme-dark :is\(\.markdown-rendered,\.markdown-source-view\) \.callout:not\(\[data-callout="figure"\],\[data-callout="table"\]\)/,'dark callout top rim never leaks onto figure or table callouts');
+  assert.match(css,/\.callout\[data-callout="figure"\]:is\(\[data-callout-metadata\^="grid-"\],\[data-callout-metadata\^="mosaic-"\]\) > \.callout-content \{display:grid !important;\}/,'print preserves both grid and mosaic layouts');
 });
 test('the toolbar has no palette chip; one palette ships light and dark twins with identical properties',()=>{
   const f=fixture();f.view.render();assert.equal(f.content.querySelector('[data-aw-focus="palette"]'),null);

@@ -541,7 +541,7 @@ test('annotation summary, section rewrite, style memory, recall toggle and edge 
   assert.equal(fileContent,'标题\n\n前文 ==目标=={新注|螺旋}。');
 });
 
-test('typography auto-spacing, orphan prevention, hover-slide sidebars, auto-hide ribbon and annotation print pagination',()=>{
+test('typography auto-spacing, orphan prevention, static sidebars with narrow-drag guardrails and annotation print pagination',()=>{
   const snippet=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
   const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
   // 1. CJK typography: text-autospace & text-wrap: pretty; code/math reset spacing.
@@ -549,13 +549,10 @@ test('typography auto-spacing, orphan prevention, hover-slide sidebars, auto-hid
   assert.match(snippet,/text-spacing-trim:\s*trim-start;/);
   assert.match(snippet,/code,pre,kbd,mjx-container,\.math,\.cm-inline-code,\.HyperMD-codeblock,\.cm-hmd-frontmatter\)\s*\{\s*text-autospace:\s*no-autospace;/);
   assert.match(snippet,/body:not\(\.is-ios\) \.markdown-rendered :is\(p,li,blockquote,td,th,\.callout-content\):not\(\.no-cjk \*\) \{text-wrap: pretty;\}/);
-  // 2. Collapsed sidebars hover slide & auto-hide left ribbon; zero backdrop blur or will-change.
-  assert.match(snippet,/body:not\(\.is-mobile\):not\(\.aw-sidebar-hover-off\) \.workspace-split\.mod-sidedock\.is-sidedock-collapsed\[style\*="display"\]/);
-  assert.match(snippet,/\.workspace-split\.mod-sidedock\.is-sidedock-collapsed\[style\*="display"\] > \.workspace-tabs \{\s*visibility: visible;/);
-  assert.match(snippet,/body\.show-ribbon:not\(\.is-mobile\):not\(\.aw-ribbon-hide-off\) \.workspace-ribbon:is\(\.mod-left,\.mod-primary\)/);
-  assert.match(snippet,/body\.show-ribbon:not\(\.is-mobile\):not\(\.aw-ribbon-hide-off\) \.workspace-ribbon:is\(\.mod-left,\.mod-primary\):is\(:hover,:focus-within\) ~ \.workspace-split\.mod-sidedock\.mod-left-split:not\(\.is-sidedock-collapsed\) \{\s*margin-left: var\(--ribbon-width, 44px\);/);
-  assert.match(snippet,/body\.mod-macos\.is-hidden-frameless:not\(\.is-fullscreen\):not\(\.is-mobile\):is\(:not\(\.show-ribbon\),\.show-ribbon:not\(\.aw-ribbon-hide-off\)\) \.workspace-split\.mod-sidedock\.mod-left-split:not\(\.is-sidedock-collapsed\) \{\s*min-width: 248px;/);
-  assert.match(snippet,/\.workspace-split\.mod-sidedock\.mod-left-split\.is-sidedock-collapsed\[style\*="display"\] > \.workspace-tabs:not\(\.workspace-tabs ~ \.workspace-tabs\) \.workspace-tab-header-container/);
+  // 2. Static ribbon & sidebars: narrow-drag min-width guardrails stay; no edge-hover popout or layout push; zero backdrop blur or will-change.
+  assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-sidedock:not\(\.is-sidedock-collapsed\) \{\s*min-width: 204px;/);
+  assert.match(snippet,/body\.mod-macos\.is-hidden-frameless:not\(\.is-fullscreen\):not\(\.is-mobile\):not\(\.show-ribbon\) \.workspace-split\.mod-sidedock\.mod-left-split:not\(\.is-sidedock-collapsed\) \{\s*min-width: 248px;/);
+  assert.doesNotMatch(snippet,/is-sidedock-collapsed\[style\*="display"\]|aw-sidebar-hover-off|aw-ribbon-hide-off|--aw-peek-/);
   assert.doesNotMatch(snippet,/backdrop-filter:\s*blur|will-change:\s+(?!auto\b)/);
   assert.doesNotMatch(plugin,/backdrop-filter:\s*blur|will-change:\s+(?!auto\b)/);
   // 3. Annotation print pagination & margin fallback, plus right-margin coordination with scroll ruler.

@@ -15,7 +15,7 @@ const {WindowGlass}=require('./features/window-glass');
 const {Library}=require('./features/library');
 const {MarkdownPaste}=require('./features/markdown-paste');
 const {TypingMotion}=require('./features/typing-motion');
-// aw-palette-* and aw-style-* are listed so classes left by earlier versions are cleaned up.
+// Stale classes (aw-palette-*, aw-style-*, aw-sidebar-hover-off, aw-ribbon-hide-off) stay here so older versions are cleaned up on reload.
 const APPEARANCE=/^aw-(?:palette|style|caption|glass-fog)-|^aw-(?:figure-tools-off|glass|annot-recall|smooth-caret|sidebar-hover-off|ribbon-hide-off)$/;
 // A created note counts as new when it is opened within this time.
 const NEW_NOTE_OPEN_MS=10000;

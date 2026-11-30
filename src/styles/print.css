@@ -77,7 +77,7 @@
   .markdown-rendered .callout-title {color:#222;}
   .markdown-rendered img {max-width:100%;}
   .markdown-rendered .callout[data-callout="figure"] img {max-height:190mm;object-fit:contain;}
-  /* The generic export rule must not destroy the figure grid. */
-  .markdown-rendered .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {display:grid !important;}
+  /* The generic export rule must not destroy figure grid or mosaic layouts. */
+  .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) > .callout-content {display:grid !important;}
   .print-wide {page:aw-landscape;}
 }

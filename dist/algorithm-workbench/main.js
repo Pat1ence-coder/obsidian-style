@@ -17,7 +17,7 @@ const {WindowGlass}=__awRequire("features/window-glass.js");
 const {Library}=__awRequire("features/library.js");
 const {MarkdownPaste}=__awRequire("features/markdown-paste.js");
 const {TypingMotion}=__awRequire("features/typing-motion.js");
-// aw-palette-* and aw-style-* are listed so classes left by earlier versions are cleaned up.
+// Stale classes (aw-palette-*, aw-style-*, aw-sidebar-hover-off, aw-ribbon-hide-off) stay here so older versions are cleaned up on reload.
 const APPEARANCE=/^aw-(?:palette|style|caption|glass-fog)-|^aw-(?:figure-tools-off|glass|annot-recall|smooth-caret|sidebar-hover-off|ribbon-hide-off)$/;
 // A created note counts as new when it is opened within this time.
 const NEW_NOTE_OPEN_MS=10000;
@@ -336,7 +336,7 @@ module.exports=WorkbenchPlugin;
 "core.js":(module,exports,__awRequire)=>{
 'use strict';
 const Library = __awRequire("features/library-data.js");
-const DEFAULT_SETTINGS = { nameScreenshots: true, folderNotes: true, openOnStartup: true, tracking: true, statusBar: true, dailyGoal: 0, recentLimit: 8, range: 90, metric: 'score', captionSize: 'normal', figureTools: true, scrollRuler: true, rulerHeadings: true, rulerHeadingLevels: 4, rulerMemory: true, pasteSource: true, smoothCaret: true, sidebarHover: true, autoHideRibbon: true, decorImage: '', glass: true, glassFog: 'normal', annotFont: '', annotLayout: 'smart', annotMarginWidth: 190, excludedFolders: ['Templates', 'templates'] };
+const DEFAULT_SETTINGS = { nameScreenshots: true, folderNotes: true, openOnStartup: true, tracking: true, statusBar: true, dailyGoal: 0, recentLimit: 8, range: 90, metric: 'score', captionSize: 'normal', figureTools: true, scrollRuler: true, rulerHeadings: true, rulerHeadingLevels: 4, rulerMemory: true, pasteSource: true, smoothCaret: true, decorImage: '', glass: true, glassFog: 'normal', annotFont: '', annotLayout: 'smart', annotMarginWidth: 190, excludedFolders: ['Templates', 'templates'] };
 const MAX_DAILY_GOAL = 100000;
 const RANGES = [30, 90, 180, 365];
 // Figure and table caption sizes; body class aw-caption-<id>, defined in figures.css.
@@ -444,7 +444,7 @@ function loadState(raw, now = new Date()) {
   const d = emptyData(now); d.started = raw.started;
   if (raw.version === 2) d.activityStarted = raw.activityStarted;
   const s = raw.settings || {};
-  for (const name of ['openOnStartup', 'tracking', 'statusBar', 'folderNotes', 'nameScreenshots', 'figureTools', 'scrollRuler', 'rulerHeadings', 'rulerMemory', 'glass', 'pasteSource', 'smoothCaret', 'sidebarHover', 'autoHideRibbon']) if (typeof s[name] === 'boolean') d.settings[name] = s[name];
+  for (const name of ['openOnStartup', 'tracking', 'statusBar', 'folderNotes', 'nameScreenshots', 'figureTools', 'scrollRuler', 'rulerHeadings', 'rulerMemory', 'glass', 'pasteSource', 'smoothCaret']) if (typeof s[name] === 'boolean') d.settings[name] = s[name];
   if (Number.isInteger(s.dailyGoal) && s.dailyGoal >= 0) d.settings.dailyGoal = Math.min(MAX_DAILY_GOAL, s.dailyGoal);
   if (RANGES.includes(s.range)) d.settings.range = s.range;
   if (METRICS.some(m => m.key === s.metric)) d.settings.metric = s.metric;
@@ -4670,11 +4670,8 @@ class WindowGlass extends Component{
     }catch{}
   }
   classes(){
-    const {glass,glassFog,sidebarHover,autoHideRibbon}=this.plugin.data.settings;
-    const list=glass?['aw-glass','aw-glass-fog-'+(Core.GLASS_FOGS.some(f=>f.id===glassFog)?glassFog:'normal')]:[];
-    if(sidebarHover===false)list.push('aw-sidebar-hover-off');
-    if(autoHideRibbon===false)list.push('aw-ribbon-hide-off');
-    return list;
+    const {glass,glassFog}=this.plugin.data.settings;
+    return glass?['aw-glass','aw-glass-fog-'+(Core.GLASS_FOGS.some(f=>f.id===glassFog)?glassFog:'normal')]:[];
   }
   displaySettings(container,Setting){
     const s=this.plugin.data.settings,apply=()=>{this.syncNativeTheme();this.plugin.applyAppearanceEverywhere();this.plugin.changed();};
@@ -4685,10 +4682,6 @@ class WindowGlass extends Component{
         for(const f of Core.GLASS_FOGS)d.addOption(f.id,f.label);
         d.setValue(s.glassFog||'normal').onChange(v=>{s.glassFog=v;apply();});
       });
-    new Setting(container).setName('侧栏边缘悬停滑出')
-      .addToggle(t=>t.setValue(s.sidebarHover!==false).onChange(v=>{s.sidebarHover=v;apply();}));
-    new Setting(container).setName('左侧功能区自动隐藏')
-      .addToggle(t=>t.setValue(s.autoHideRibbon!==false).onChange(v=>{s.autoHideRibbon=v;apply();}));
   }
 }
 module.exports={WindowGlass};

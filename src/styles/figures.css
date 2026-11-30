@@ -25,7 +25,9 @@
   min-width:0;
   background:transparent;
   text-align:var(--aw-figure-align,center);
+  overflow:visible;
 }
+.markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]) {overflow:visible;}
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"] > .callout-content > p {
   margin:0;
   padding:0;
@@ -70,7 +72,8 @@
   .callout[data-callout="figure"]:not([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) img:not([width]) {max-width:min(100%, var(--aw-figure-max-width));}
   /* Cap the embed box as well, so it hugs the image (the resize handle sits on the image corner). */
   .callout[data-callout="figure"]:not([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) .image-embed:has(> img:not([width])) {max-width:min(100%, var(--aw-figure-max-width));}
-  .callout[data-callout="figure"] img {max-height:var(--aw-figure-max-height);object-fit:contain;}
+  /* Limit max-height only on unsized images so explicit |width portraits never letterbox inside an empty border box. */
+  .callout[data-callout="figure"] img:not([width]) {max-height:var(--aw-figure-max-height);object-fit:contain;}
 }
 
 /* Native multi-image groups; grid-N controls columns, never image count. */
@@ -78,7 +81,7 @@
   container: aw-figure / inline-size;
   --aw-figure-columns:2;
 }
-.callout[data-callout="figure"][data-callout-metadata="grid-1"] {--aw-figure-columns:1;}
+.callout[data-callout="figure"][data-callout-metadata="grid-1"] {--aw-figure-columns:1;--aw-figure-cell-max:var(--aw-figure-max-width);}
 .callout[data-callout="figure"][data-callout-metadata="grid-3"] {--aw-figure-columns:3;}
 .callout[data-callout="figure"][data-callout-metadata="grid-4"] {--aw-figure-columns:4;}
 .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {
@@ -138,6 +141,10 @@
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(n+6) {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
+  /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img:not([width]),
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:has(> img:not([width])) {width:auto;}
 }
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}

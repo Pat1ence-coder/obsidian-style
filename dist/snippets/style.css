@@ -286,18 +286,11 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .vertical-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
 .modal-container .modal-bg {background-color: rgba(var(--ds-ink-rgb),.24);}
 
-/* Collapsed sidebars: park off-edge and glide in on window-edge hover or focus; opaque drawer surface
-   lives on ::before so native translucent windows keep sharp contrast with zero backdrop-filter. */
-body:not(.is-mobile) {
-  --aw-peek-width: 280px;
-  --aw-peek-trigger: 10px;
-  --aw-peek-delay: 80ms;
-}
 /* Keep open sidebars wide enough so tab icons and the collapse toggle never collide on narrow drags. */
 body:not(.is-mobile) .workspace-split.mod-sidedock:not(.is-sidedock-collapsed) {
   min-width: 204px;
 }
-body.mod-macos.is-hidden-frameless:not(.is-fullscreen):not(.is-mobile):is(:not(.show-ribbon),.show-ribbon:not(.aw-ribbon-hide-off)) .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed) {
+body.mod-macos.is-hidden-frameless:not(.is-fullscreen):not(.is-mobile):not(.show-ribbon) .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed) {
   min-width: 248px;
 }
 body:not(.is-mobile) .workspace-split.mod-sidedock .workspace-tab-header-container {
@@ -309,159 +302,6 @@ body:not(.is-mobile) .workspace-split.mod-sidedock .workspace-tab-header-contain
 }
 body:not(.is-mobile) .workspace-split.mod-sidedock .sidebar-toggle-button {
   flex: 0 0 auto;
-}
-/* Keep a fixed ribbon above a sliding collapsed drawer so the drawer glides out cleanly from behind it. */
-body.show-ribbon.aw-ribbon-hide-off:not(.is-mobile) .workspace-ribbon:is(.mod-left,.mod-primary) {
-  z-index: 16;
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"] {
-  --aw-peek-offset: 0px;
-  display: flex !important;
-  width: var(--aw-peek-width) !important;
-  position: absolute;
-  inset-block: 0;
-  z-index: 14;
-  opacity: 0;
-  pointer-events: none;
-  transition: transform 200ms cubic-bezier(.22,1,.36,1), opacity 180ms ease;
-}
-body.show-ribbon.aw-ribbon-hide-off:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-left-split {
-  --aw-peek-offset: var(--ribbon-width, 44px);
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-left-split {
-  left: 0;
-  right: auto;
-  transform: translateX(calc(var(--aw-peek-offset) + var(--aw-peek-trigger) - 100%));
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-right-split {
-  left: auto;
-  right: 0;
-  transform: translateX(calc(100% - var(--aw-peek-trigger)));
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"] > .workspace-tabs {
-  visibility: visible;
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--ds-paper);
-  box-shadow: var(--ds-elev-3);
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-left-split::before {
-  border-right: 1px solid var(--ds-border);
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-right-split::before {
-  border-left: 1px solid var(--ds-border);
-}
-/* Edge trigger starts below the header row so window controls are never blocked. */
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"]::after {
-  content: "";
-  position: absolute;
-  top: var(--header-height, 40px);
-  bottom: 0;
-  width: var(--aw-peek-trigger);
-  pointer-events: auto;
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-left-split::after {right: 0;}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"].mod-right-split::after {left: 0;}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"]:hover,
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"]:focus-within,
-body.show-ribbon:not(.aw-ribbon-hide-off):not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within) ~ .workspace-split.mod-sidedock.mod-left-split.is-sidedock-collapsed[style*="display"] {
-  transform: translateX(var(--aw-peek-offset));
-  opacity: 1;
-  pointer-events: auto;
-  transition-delay: var(--aw-peek-delay);
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"]:is(:hover,:focus-within)::after,
-body.show-ribbon:not(.aw-ribbon-hide-off):not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within) ~ .workspace-split.mod-sidedock.mod-left-split.is-sidedock-collapsed[style*="display"]::after {
-  pointer-events: none;
-}
-body.mod-macos.is-hidden-frameless:not(.is-fullscreen):not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.mod-left-split.is-sidedock-collapsed[style*="display"] > .workspace-tabs:not(.workspace-tabs ~ .workspace-tabs) .workspace-tab-header-container {
-  padding-left: calc(var(--size-4-2, 8px) + var(--frame-left-space, 36px));
-}
-body.is-hidden-frameless:not(.mod-macos):not(.is-fullscreen):not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.mod-right-split.is-sidedock-collapsed[style*="display"] > .workspace-tabs:not(.workspace-tabs ~ .workspace-tabs) .workspace-tab-header-container {
-  padding-right: var(--frame-right-space, 0px);
-}
-body:not(.is-mobile):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.is-sidedock-collapsed .workspace-tab-header-container {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
-/* Auto-hide left ribbon: parked off the left edge, opens on edge hover/focus or with the left drawer. */
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary) {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  z-index: 17;
-  opacity: 0;
-  transform: translateX(calc(var(--aw-peek-trigger) - 100%));
-  transition: transform 200ms cubic-bezier(.22,1,.36,1), opacity 180ms ease;
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary):has(> .sidebar-toggle-button) {
-  margin-top: 0;
-  padding-top: var(--header-height, 40px);
-}
-/* Suppress core's ribbon top-bar pseudo-element once the ribbon is positioned absolutely. */
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary)::before {
-  display: none;
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary).is-collapsed::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--ds-paper);
-  border-right: 1px solid var(--ds-border);
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within),
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off):not(.aw-sidebar-hover-off) .workspace-ribbon:is(.mod-left,.mod-primary):has(~ .workspace-split.mod-sidedock.mod-left-split.is-sidedock-collapsed[style*="display"]:is(:hover,:focus-within)) {
-  opacity: 1;
-  transform: none;
-  transition-delay: var(--aw-peek-delay);
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within) ~ :is(.mod-left-split,.mod-root) :is(.workspace-tab-header-container,.workspace-tab-header-container-inner,.workspace-tab-header-spacer) {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off):not(.aw-sidebar-hover-off) .workspace-split.mod-sidedock.mod-left-split.is-sidedock-collapsed[style*="display"] {
-  padding-left: var(--ribbon-width, 44px);
-}
-/* Open left sidebar shifts right by the full ribbon width via margin-left so it keeps its full width
-   and never overlaps the popped-out ribbon. */
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed) {
-  transition: margin-left 200ms cubic-bezier(.22,1,.36,1);
-}
-body.show-ribbon:not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within) ~ .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed) {
-  margin-left: var(--ribbon-width, 44px);
-  transition-delay: var(--aw-peek-delay);
-}
-/* macOS traffic lights: add ribbon width back when parked, release it exactly as the open sidebar shifts right. */
-body.mod-macos.is-hidden-frameless.show-ribbon:not(.is-fullscreen):not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-tabs.mod-top-left-space .workspace-tab-header-container {
-  padding-left: calc(var(--size-4-2, 8px) + var(--frame-left-space, 36px) + var(--ribbon-width, 44px));
-  transition: padding-left 200ms cubic-bezier(.22,1,.36,1);
-}
-body.mod-macos.is-hidden-frameless.show-ribbon:not(.is-fullscreen):not(.is-mobile):not(.aw-ribbon-hide-off) .mod-left-split:not(.is-sidedock-collapsed) > .workspace-tabs.mod-top-left-space,
-body.mod-macos.is-hidden-frameless.show-ribbon:not(.is-fullscreen):not(.is-mobile):not(.aw-ribbon-hide-off) .mod-left-split:not(.is-sidedock-collapsed) > .workspace-tabs.mod-top-left-space > .workspace-tab-header-container {
-  transition: inherit;
-}
-body.mod-macos.is-hidden-frameless.show-ribbon:not(.is-fullscreen):not(.is-mobile):not(.aw-ribbon-hide-off) .workspace-ribbon:is(.mod-left,.mod-primary):is(:hover,:focus-within) ~ .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed) .workspace-tabs.mod-top-left-space .workspace-tab-header-container {
-  padding-left: calc(var(--size-4-2, 8px) + var(--frame-left-space, 36px));
-  transition-delay: var(--aw-peek-delay);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"],
-  .workspace-split.mod-sidedock.mod-left-split:not(.is-sidedock-collapsed),
-  .workspace-ribbon:is(.mod-left,.mod-primary),
-  .workspace-tabs.mod-top-left-space .workspace-tab-header-container {transition: none;}
-}
-@media print {
-  .workspace-split.mod-sidedock.is-sidedock-collapsed[style*="display"],
-  .workspace-ribbon {display: none !important;}
 }
 @media (forced-colors:active) {
   :is(.menu,.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {background: Canvas;}
@@ -680,14 +520,14 @@ body {
 .callout:is([data-callout="failure"],[data-callout="fail"],[data-callout="missing"],[data-callout="danger"],[data-callout="error"],[data-callout="bug"]) {--callout-color: var(--ds-tone-5);}
 .callout:is([data-callout="quote"],[data-callout="cite"]) {--callout-color: var(--ds-tone-neutral);}
 /* A tinted pane with a bright top rim: the dashboard card, translated to documents.
-   The figure callout overrides this with its own higher-specificity rule. */
-:is(.markdown-rendered,.markdown-source-view) .callout {
+   Figure and table callouts are excluded so neither light nor dark rim shadows leak onto them. */
+:is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {
   background: linear-gradient(140deg, rgba(var(--callout-color),.085), rgba(var(--callout-color),.025) 70%);
   border: 1px solid rgba(var(--callout-color),.17);
   border-radius: var(--ds-radius-content);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
 }
-body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout {box-shadow: inset 0 1px 0 rgba(255,255,255,.04);}
+body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {box-shadow: inset 0 1px 0 rgba(255,255,255,.04);}
 :is(.markdown-rendered,.markdown-source-view) .callout-title {color: rgb(var(--callout-color));}
 :is(.markdown-rendered,.markdown-source-view) .callout-content {color: var(--ds-text);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.tag,.cm-hashtag) {font-family: var(--ds-font-numeric);font-size: .82em;}
@@ -772,7 +612,9 @@ body .markdown-source-view.mod-cm6:is(:not(.academia),.wideTable) .cm-table-widg
   min-width:0;
   background:transparent;
   text-align:var(--aw-figure-align,center);
+  overflow:visible;
 }
+.markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]) {overflow:visible;}
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"] > .callout-content > p {
   margin:0;
   padding:0;
@@ -817,7 +659,8 @@ body .markdown-source-view.mod-cm6:is(:not(.academia),.wideTable) .cm-table-widg
   .callout[data-callout="figure"]:not([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) img:not([width]) {max-width:min(100%, var(--aw-figure-max-width));}
   /* Cap the embed box as well, so it hugs the image (the resize handle sits on the image corner). */
   .callout[data-callout="figure"]:not([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) .image-embed:has(> img:not([width])) {max-width:min(100%, var(--aw-figure-max-width));}
-  .callout[data-callout="figure"] img {max-height:var(--aw-figure-max-height);object-fit:contain;}
+  /* Limit max-height only on unsized images so explicit |width portraits never letterbox inside an empty border box. */
+  .callout[data-callout="figure"] img:not([width]) {max-height:var(--aw-figure-max-height);object-fit:contain;}
 }
 
 /* Native multi-image groups; grid-N controls columns, never image count. */
@@ -825,7 +668,7 @@ body .markdown-source-view.mod-cm6:is(:not(.academia),.wideTable) .cm-table-widg
   container: aw-figure / inline-size;
   --aw-figure-columns:2;
 }
-.callout[data-callout="figure"][data-callout-metadata="grid-1"] {--aw-figure-columns:1;}
+.callout[data-callout="figure"][data-callout-metadata="grid-1"] {--aw-figure-columns:1;--aw-figure-cell-max:var(--aw-figure-max-width);}
 .callout[data-callout="figure"][data-callout-metadata="grid-3"] {--aw-figure-columns:3;}
 .callout[data-callout="figure"][data-callout-metadata="grid-4"] {--aw-figure-columns:4;}
 .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {
@@ -885,6 +728,10 @@ body .markdown-source-view.mod-cm6:is(:not(.academia),.wideTable) .cm-table-widg
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(n+6) {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
+  /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img:not([width]),
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:has(> img:not([width])) {width:auto;}
 }
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
@@ -1364,7 +1211,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   .markdown-rendered .callout-title {color:#222;}
   .markdown-rendered img {max-width:100%;}
   .markdown-rendered .callout[data-callout="figure"] img {max-height:190mm;object-fit:contain;}
-  /* The generic export rule must not destroy the figure grid. */
-  .markdown-rendered .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {display:grid !important;}
+  /* The generic export rule must not destroy figure grid or mosaic layouts. */
+  .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) > .callout-content {display:grid !important;}
   .print-wide {page:aw-landscape;}
 }

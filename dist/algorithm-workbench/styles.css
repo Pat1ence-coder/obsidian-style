@@ -564,13 +564,17 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 /* Live Preview outlines a hovered embed block; around a figure that frame doubles the image's
    own card edge, and the figure has its tool bar for hover. Other callouts keep the frame. */
 .markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]):hover {box-shadow:none;}
+/* Sit cleanly inside the figure's top edge (centred by default, aligned with single-image left/right)
+   so it never invades headings above, gets clipped by CM6, or straddles the right edge of narrower figures. */
 .aw-figure-bar {
-  position:absolute;top:6px;right:6px;z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
+  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
   border-radius:10px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
   background:var(--ds-glass-strong,var(--background-primary));
   box-shadow:inset 0 1px 0 var(--ds-glass-rim,transparent),0 6px 18px -6px rgba(0,0,0,.25);
   opacity:0;pointer-events:none;transition:opacity 140ms ease;
 }
+.callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:42px;transform:none;}
+.callout[data-callout="figure"][data-callout-metadata="right"] > .aw-figure-bar {left:auto;right:8px;transform:none;}
 .aw-figure-editable:hover > .aw-figure-bar,.aw-figure-resizing > .aw-figure-bar {opacity:1;pointer-events:auto;}
 .aw-figure-bar-label {padding:0 4px 0 7px;font-size:11px;color:var(--ds-faint,var(--text-faint));}
 button.aw-figure-option {
