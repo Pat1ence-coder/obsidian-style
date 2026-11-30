@@ -49,13 +49,28 @@ function markLabel(title) {
   label.className='aw-caption-label';label.textContent=found.label;
   first.textContent=found.rest;title.insertBefore(label,first);
 }
+// Hide Obsidian's auto-generated "Figure" placeholder when a figure callout has no caption.
+function syncCaption(figure) {
+  const title=figure.querySelector?.(':scope > .callout-title .callout-title-inner');
+  if(!title)return;
+  const text=String(title.textContent||'').trim();
+  const untitled=!text||text==='Figure';
+  figure.classList?.toggle('aw-figure-untitled',untitled);
+  if(!untitled)markLabel(title);
+}
+function syncPressed(figure) {
+  const meta=figure.dataset?.calloutMetadata||'center';
+  figure.querySelectorAll?.(':scope > .aw-figure-bar .aw-figure-option')?.forEach(b=>{
+    b.setAttribute('aria-pressed',String(b.dataset.awMeta===meta));
+  });
+}
 
 // Hover tools for figure callouts: a layout bar, a resize handle on every image (snapping
 // to column fractions with an outline), and a move grip. Dragging a grid image outlines the
 // slot it would land in; dragging a single image outlines the left / centre / right
 // positions. Every change is written back to the note's Markdown, so print follows.
 class FigureTools extends Component {
-  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;}
+  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;}
   onload(){
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
@@ -73,16 +88,18 @@ class FigureTools extends Component {
     owner.registerDomEvent(doc,'mouseover',event=>this.hover(event));
     owner.registerDomEvent(doc,'pointerdown',event=>this.pointerDown(event),true);
   }
-  // Reading view (and rendered callouts in Live Preview): label captions and keep each
-  // figure's context, which tells where its section is in the note at edit time.
+  // Reading view (and rendered callouts in Live Preview): label captions, hide default "Figure"
+  // placeholder on untitled figures, and keep each figure's context for reading-view edits.
   process(el,ctx){
     const titles=[...el.querySelectorAll(CAPTIONED)];
     if(el.matches?.(CAPTIONED))titles.push(el);
     titles.forEach(markLabel);
-    if(!ctx?.getSectionInfo?.(el))return;
     const figures=[...el.querySelectorAll(FIGURE)];
     if(el.matches?.(FIGURE))figures.push(el);
-    for(const figure of figures)this.contexts.set(figure,ctx);
+    for(const figure of figures){
+      syncCaption(figure);
+      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,ctx);
+    }
   }
   // The Markdown view a figure belongs to; null for figures in embedded notes, hover previews
   // and other views, which are not edited in place.
@@ -93,14 +110,16 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||this.decorated.has(figure)||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
+      syncCaption(figure);syncPressed(figure);return;
+    }
     this.decorate(figure);
   }
   decorate(figure){
     this.decorated.add(figure);
     const doc=figure.ownerDocument,meta=figure.dataset.calloutMetadata||'center',group=Edit.isGroup(meta);
-    const title=figure.querySelector(':scope > .callout-title .callout-title-inner');
-    if(title)markLabel(title);
+    syncCaption(figure);
     figure.classList.add('aw-figure-editable');
     const bar=doc.createElement('div');bar.className='aw-figure-bar';bar.contentEditable='false';
     const add=(value,label,iconName,text,cls='')=>{
@@ -121,7 +140,7 @@ class FigureTools extends Component {
       const grip=doc.createElement('span');grip.contentEditable='false';grip.dataset.awIndex=String(index);grip.className='aw-figure-grip';
       grip.title=group?'拖动到另一个位置':'拖到左、中、右对齐位置';setIcon(grip,group?'grip-vertical':'move');
       const handle=doc.createElement('span');handle.contentEditable='false';handle.dataset.awIndex=String(index);
-      handle.className='aw-figure-resize';handle.title='拖动调整宽度';
+      handle.className='aw-figure-resize';handle.title='拖动调整宽度，双击恢复默认';
       embed.append(grip,handle);
     });
   }
@@ -140,7 +159,16 @@ class FigureTools extends Component {
       return;
     }
     const index=Number(target.dataset.awIndex),embed=target.closest('.image-embed');
-    if(target.classList.contains('aw-figure-resize'))this.startResize(event,figure,embed,index);
+    if(target.classList.contains('aw-figure-resize')){
+      const now=Date.now(),prev=this.lastResizeTap;
+      if(prev&&prev.target===target&&now-prev.at<400){
+        this.lastResizeTap=null;
+        void this.edit(figure,numbered(figure,(lines,block)=>Edit.setWidth(lines,block,index,null)));
+        return;
+      }
+      this.lastResizeTap={target,at:now};
+      this.startResize(event,figure,embed,index);
+    }
     else if(Edit.isGroup(figure.dataset.calloutMetadata||''))this.startReorder(event,figure,embed,index);
     else this.startAlign(event,figure,embed);
   }
@@ -158,7 +186,10 @@ class FigureTools extends Component {
   startResize(event,figure,embed,index){
     const img=embed?.querySelector('img');
     if(!img)return;
-    const group=Edit.isGroup(figure.dataset.calloutMetadata||'');
+    const meta=figure.dataset.calloutMetadata||'center',group=Edit.isGroup(meta);
+    // Track the dragged edge 1:1: left-aligned grows right (+1x), right-aligned drags bottom-left (-1x),
+    // and centred single or grid/mosaic cells grow symmetrically from centre (+2x).
+    const scale=!group&&meta==='left'?1:!group&&meta==='right'?-1:2;
     const start=img.getBoundingClientRect(),x=event.clientX,ratio=start.height/Math.max(1,start.width);
     // Single images snap to fractions of the text column; grid images are capped by their cell.
     const column=group?null:(figure.querySelector(':scope > .callout-content')?.getBoundingClientRect().width||null);
@@ -176,7 +207,8 @@ class FigureTools extends Component {
     const guide=column?this.outline(figure,'aw-figure-guide',''):null;
     if(guide)guide.hidden=true;
     this.gesture.onMove=move=>{
-      const raw=Math.max(MIN_WIDTH,start.width+move.clientX-x),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
+      if(Math.abs(move.clientX-x)>=3)this.lastResizeTap=null;
+      const raw=Math.max(MIN_WIDTH,start.width+(move.clientX-x)*scale),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
       width=Math.min(snapped.width,column||Infinity);fraction=snapped.fraction;
       img.style.width=Math.round(width)+'px';
       const shown=Math.round(img.getBoundingClientRect().width||width);
@@ -335,8 +367,8 @@ class FigureTools extends Component {
     }catch(error){new Notice(error?.message||'修改插图失败。');return false;}
   }
   displaySettings(container){
-    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动右下角圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
+    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
       .addToggle(t=>t.setValue(this.enabled()).onChange(v=>{this.plugin.data.settings.figureTools=v;this.plugin.applyAppearanceEverywhere();this.plugin.changed();}));
   }
 }
-module.exports={FigureTools,markLabel,nearestSlot,snapWidth,numbered};
+module.exports={FigureTools,markLabel,syncCaption,syncPressed,nearestSlot,snapWidth,numbered};

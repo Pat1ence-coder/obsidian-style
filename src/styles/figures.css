@@ -61,6 +61,7 @@
 }
 .callout[data-callout="figure"] > .callout-title > .callout-icon {display:none;}
 .callout[data-callout="figure"] .callout-title-inner {font-weight:400;overflow-wrap:anywhere;}
+.callout[data-callout="figure"].aw-figure-untitled > .callout-title {display:none;}
 @media print {
   .callout[data-callout="figure"] {break-inside:avoid;page-break-inside:avoid;}
 }

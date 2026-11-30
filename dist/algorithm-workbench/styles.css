@@ -401,7 +401,6 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 /* Existing figure dialog, not document figure styling. */
 .aw-figure-modal {font-family:var(--ds-font-ui);font-size:14px;}
 .aw-figure-modal .aw-figure-source {font-size:12px;color:var(--ds-muted);overflow-wrap:anywhere;}
-.aw-figure-modal > input[type="file"] {max-width:100%;margin-bottom:16px;}
 .aw-figure-modal .aw-figure-list {max-height:320px;overflow-y:auto;margin:12px 0;}
 .aw-figure-modal .aw-figure-list .setting-item {gap:8px;flex-wrap:wrap;}
 .aw-figure-modal .aw-figure-list .setting-item-description {overflow-wrap:anywhere;}
@@ -603,6 +602,9 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
   background:var(--ds-glass-strong,var(--background-primary));color:var(--ds-text,var(--text-normal));
   font:500 11px var(--ds-font-numeric,var(--font-monospace));box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none;white-space:nowrap;
 }
+/* Right-aligned single figures anchor their right edge, so the resize handle sits on the free bottom-left corner. */
+.callout[data-callout="figure"][data-callout-metadata="right"] .aw-figure-resize {right:auto;left:8px;cursor:nesw-resize;}
+.callout[data-callout="figure"][data-callout-metadata="right"] .image-embed[data-aw-width]::after {right:auto;left:30px;}
 /* Move grip at the top-left of every image. */
 .aw-figure-grip {
   position:absolute;left:8px;top:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:26px;height:26px;

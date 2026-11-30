@@ -1,6 +1,7 @@
 'use strict';
 const {Component,Modal,FuzzySuggestModal,Setting,Notice,TFile}=require('obsidian');
-const {imageReference,figureMarkdown,spacedFigure}=require('./figure-format');
+const {imagesIn,onlyImages,figureMarkdown,spacedFigure}=require('./figure-format');
+const {findBlock}=require('./figure-edit');
 const IMAGE=/\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 class ImagePicker extends FuzzySuggestModal {
   constructor(feature,choose){
@@ -17,10 +18,11 @@ class FigureModal extends Modal {
   constructor(feature,editor,ctx){
     super(feature.app);this.feature=feature;this.editor=editor;this.ctx=ctx;this.source=ctx.file;
     this.snapshot=editor.getValue();this.from=editor.getCursor('from');this.to=editor.getCursor('to');
-    const selected=editor.getSelection().trim().split(/\r?\n/).filter(line=>line.trim()).map(imageReference);
-    const multi=selected.length>1&&selected.every(Boolean);
-    this.sources=multi?selected.map(reference=>({reference})):[{reference:imageReference(editor.getSelection())}];
-    this.layout=multi?'grid-2':'single';this.width='640';this.align='center';this.caption='';
+    const selected=imagesIn(editor.getSelection());
+    this.sources=selected.map(item=>({reference:item.text}));
+    this.layout=selected.length>1?'grid-2':'single';
+    this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+    this.align='center';this.caption='';
     this.closed=false;this.busy=false;feature.modals.add(this);
   }
   onOpen(){
@@ -33,20 +35,22 @@ class FigureModal extends Modal {
         this.layout=value;this.updateLayout();
       });
     });
-    new Setting(this.contentEl).setName('添加图片').addButton(b=>b.setButtonText('从笔记库添加').onClick(()=>{
-      if(this.busy)return;
-      new ImagePicker(this.feature,file=>{if(!this.closed&&!this.busy)this.addSources([{existing:file}]);}).open();
-    }));
     const upload=this.contentEl.createEl('input',{type:'file'});
-    upload.multiple=true;upload.accept='.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.avif';upload.setAttribute('aria-label','从电脑添加图片，可多选');
+    upload.multiple=true;upload.accept='.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.avif';upload.hidden=true;
     upload.addEventListener('change',()=>{
       if(this.busy)return;
       const files=Array.from(upload.files||[]);
       if(files.some(file=>!IMAGE.test(file.name))){new Notice('请选择支持的图片文件。');return;}
       this.addSources(files.map(local=>({local})));upload.value='';
     });
+    new Setting(this.contentEl).setName('添加图片')
+      .addButton(b=>b.setButtonText('从笔记库添加').onClick(()=>{
+        if(this.busy)return;
+        new ImagePicker(this.feature,file=>{if(!this.closed&&!this.busy)this.addSources([{existing:file}]);}).open();
+      }))
+      .addButton(b=>b.setButtonText('从电脑选择').onClick(()=>{if(!this.busy)upload.click();}));
     this.sourceList=this.contentEl.createDiv({cls:'aw-figure-list'});this.renderSources();
-    new Setting(this.contentEl).setName('图注').addText(t=>t.setPlaceholder('图 1 · 训练损失曲线').onChange(v=>this.caption=v));
+    new Setting(this.contentEl).setName('图注（可选）').addText(t=>t.setPlaceholder('图 1 · 训练损失曲线').onChange(v=>this.caption=v));
     this.widthSetting=new Setting(this.contentEl).setName('宽度（px）').addText(t=>t.setPlaceholder('原图').setValue(this.width).onChange(v=>this.width=v));
     this.alignSetting=new Setting(this.contentEl).setName('对齐').addDropdown(d=>d.addOptions({left:'左对齐',center:'居中',right:'右对齐'}).setValue(this.align).onChange(v=>this.align=v));
     this.updateLayout();
@@ -96,7 +100,8 @@ class FigureModal extends Modal {
       const mode=this.layout==='single'?this.align:this.layout;
       const sources=this.sources.slice();
       // Validate all slots before importing; insert the complete group atomically.
-      if(!sources.length||sources.some(source=>!source.reference&&!source.existing&&!source.local))throw Error('请为每个位置选择图片，或移除空位置。');
+      if(!sources.length)throw Error('请至少添加一张图片。');
+      if(sources.some(source=>!source.reference&&!source.existing&&!source.local))throw Error('请为每个位置选择图片，或移除空位置。');
       figureMarkdown(sources.map(()=> '![[validation.png]]'),this.caption,this.width,mode);
       if(!this.unchanged())throw Error('原笔记已变化，请关闭窗口并重新插入，避免覆盖内容。');
       this.busy=true;this.insertButton.setDisabled(true);
@@ -132,6 +137,21 @@ class FigureModal extends Modal {
     this.snapshot='';this.sources=[];this.sourceList=null;this.layoutDropdown=null;this.widthSetting=null;this.alignSetting=null;
   }
 }
+function convertSelection(editor) {
+  const found=onlyImages(editor.getSelection());
+  if(!found)return false;
+  const from=editor.getCursor('from'),to=editor.getCursor('to');
+  const lines=editor.getValue().split(/\r?\n/);
+  if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
+  const mode=found.length>1?'grid-2':'center';
+  const width=found.length===1&&found[0].width?String(found[0].width):'';
+  const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
+  const before=editor.getRange({line:0,ch:0},from);
+  const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};
+  const after=editor.getRange(to,end);
+  editor.replaceRange(spacedFigure(before,after,markdown),from,to);
+  return true;
+}
 class Figures extends Component {
   constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.modals=new Set();this.stopped=false;}
   onload(){
@@ -139,7 +159,18 @@ class Figures extends Component {
       if(!(ctx.file instanceof TFile)||ctx.file.extension!=='md')return false;
       if(!checking)new FigureModal(this,editor,ctx).open();return true;
     }});
+    this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor)=>this.menu(menu,editor)));
+  }
+  menu(menu,editor){
+    if(!editor)return;
+    const found=onlyImages(editor.getSelection());
+    if(!found)return;
+    const from=editor.getCursor('from'),to=editor.getCursor('to');
+    const lines=editor.getValue().split(/\r?\n/);
+    if(findBlock(lines,from.line)||findBlock(lines,to.line))return;
+    const label=found.length>1?`转为排版插图（${found.length} 张 · 2 列）`:'转为排版插图（居中）';
+    menu.addItem(item=>item.setTitle(label).setIcon('layout-grid').onClick(()=>convertSelection(editor)));
   }
   onunload(){this.stopped=true;for(const modal of [...this.modals])modal.close();this.modals.clear();}
 }
-module.exports={Figures,FigureModal};
+module.exports={Figures,FigureModal,convertSelection};

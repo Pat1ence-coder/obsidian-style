@@ -189,7 +189,6 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 /* Existing figure dialog, not document figure styling. */
 .aw-figure-modal {font-family:var(--ds-font-ui);font-size:14px;}
 .aw-figure-modal .aw-figure-source {font-size:12px;color:var(--ds-muted);overflow-wrap:anywhere;}
-.aw-figure-modal > input[type="file"] {max-width:100%;margin-bottom:16px;}
 .aw-figure-modal .aw-figure-list {max-height:320px;overflow-y:auto;margin:12px 0;}
 .aw-figure-modal .aw-figure-list .setting-item {gap:8px;flex-wrap:wrap;}
 .aw-figure-modal .aw-figure-list .setting-item-description {overflow-wrap:anywhere;}

@@ -196,9 +196,10 @@ function resizeSetup() {
 }
 test('a resize whose write-back fails puts the image back and clears the size label',async()=>{
   const {tools,doc,figure,embed,img,notices}=resizeSetup();
+  // Centred figure scales symmetrically (2x pointer delta): moving right edge from 810 to 675 shrinks 720 -> 450 (50%).
   tools.startResize({clientX:810},figure,embed,0);
   assert.ok(figure.classList.contains('aw-figure-resizing'));assert.equal(embed.style.width,'fit-content');
-  doc.fire('pointermove',{clientX:542});
+  doc.fire('pointermove',{clientX:675});
   assert.equal(img.style.width,'450px');assert.match(embed.dataset.awWidth,/450px · 50%/);
   doc.fire('pointerup');await new Promise(r=>setImmediate(r));
   assert.match(notices.at(-1),/无法定位/,'the write fails: the figure is in no Markdown view');
@@ -206,17 +207,65 @@ test('a resize whose write-back fails puts the image back and clears the size la
   assert.equal(embed.dataset.awWidth,undefined);assert.ok(!figure.classList.contains('aw-figure-resizing'));
   assert.equal(doc.count(),0,'all gesture listeners are gone');
 });
-test('a resize can snap to the full column even when unsized images are capped at 720px',async()=>{
+test('a resize tracks 1:1 on left, 2x symmetrically on center, -1x on right-aligned, and double-click resets width to auto',async()=>{
   const {tools,doc,figure,embed,img}=resizeSetup();
   let written=null;tools.edit=async(_f,change)=>{written=change;return true;};
+  // Center: dragging right edge from 810 right to 900 (+90px -> +180px width) reaches 900px full column.
   tools.startResize({clientX:810},figure,embed,0);
-  doc.fire('pointermove',{clientX:985});
+  doc.fire('pointermove',{clientX:898});
   assert.equal(img.style.width,'900px');assert.match(embed.dataset.awWidth,/^900px · 整列$/);
   doc.fire('pointerup');await new Promise(r=>setImmediate(r));
-  const lines=['> [!figure|center] 图 1','> ![[a.png]]'];
-  assert.equal(written(lines,Edit.findBlock(lines,0))[1],'> ![[a.png|900]]');
+  const lines=['> [!figure|center] 图 1','> ![[a.png|说明]]'];
+  assert.equal(written(lines,Edit.findBlock(lines,0))[1],'> ![[a.png|说明|900]]','wikilink alias survives resize');
   assert.equal(img.style.width,'900px','after a successful write the preview stays until the note re-renders');
   assert.equal(embed.dataset.awWidth,undefined,'but the size label goes away');
+
+  // Left-aligned: 1:1 drag (+40px -> +40px).
+  figure.dataset.calloutMetadata='left';img.style.width='';
+  tools.startResize({clientX:720},figure,embed,0);
+  doc.fire('pointermove',{clientX:760});
+  assert.equal(img.style.width,'760px');
+  doc.fire('pointercancel');
+
+  // Right-aligned: bottom-left handle drags left (-40px -> +40px).
+  figure.dataset.calloutMetadata='right';img.style.width='';
+  tools.startResize({clientX:180},figure,embed,0);
+  doc.fire('pointermove',{clientX:140});
+  assert.equal(img.style.width,'760px');
+  doc.fire('pointercancel');
+
+  // Double-tapping the resize handle resets explicit width back to auto (null), even though PointerEvent.detail is 0.
+  let resetFn=null;tools.edit=async(_f,change)=>{resetFn=change;return true;};
+  const handle={classList:{contains:c=>c==='aw-figure-resize'},dataset:{awIndex:'0'},closest:sel=>sel==='.image-embed'?embed:figure};
+  const tap=()=>({button:0,detail:0,clientX:810,target:{closest:()=>handle},preventDefault(){},stopPropagation(){}});
+  tools.pointerDown(tap());doc.fire('pointerup');
+  tools.pointerDown(tap());
+  const sized=['> [!figure|center] 图 1','> ![[a.png|说明|480]]'];
+  assert.equal(resetFn(sized,Edit.findBlock(sized,0))[1],'> ![[a.png|说明]]');
+});
+test('wikilink aliases and parenthesized Markdown URLs parse and rewrite cleanly, and untitled figures hide default Figure placeholder',()=>{
+  const lines=['> [!figure|grid-2]','> ![[a.png|主图|400]]','> ![子图|320](dir/shot(1).png)'];
+  const block=E.findBlock(lines,0);
+  assert.equal(block.images.length,2);
+  assert.deepEqual(block.images.map(x=>x.width),[400,320]);
+  assert.equal(E.setWidth(lines,block,0,500)[1],'> ![[a.png|主图|500]]');
+  assert.equal(E.setWidth(lines,block,0,null)[1],'> ![[a.png|主图]]');
+  assert.equal(E.setWidth(lines,block,1,260)[2],'> ![子图|260](dir/shot(1).png)');
+  assert.equal(E.moveImage(lines,block,1,0)[1],'> ![子图|320](dir/shot(1).png)');
+
+  const {syncCaption,syncPressed}=loadTools();
+  const classes=new Set();
+  const mkFig=(text,meta='center')=>({
+    dataset:{calloutMetadata:meta},
+    classList:{toggle:(c,on)=>on?classes.add(c):classes.delete(c)},
+    querySelector:()=>text===null?null:{textContent:text,querySelector:()=>null,firstChild:null},
+    querySelectorAll:()=>[{dataset:{awMeta:'left'},attrs:{},setAttribute(k,v){this.attrs[k]=v;}},{dataset:{awMeta:'right'},attrs:{},setAttribute(k,v){this.attrs[k]=v;}}],
+  });
+  syncCaption(mkFig('Figure'));assert.ok(classes.has('aw-figure-untitled'));
+  syncCaption(mkFig('图 1 · 结果'));assert.ok(!classes.has('aw-figure-untitled'));
+  const buttons=[{dataset:{awMeta:'left'},attrs:{},setAttribute(k,v){this.attrs[k]=v;}},{dataset:{awMeta:'right'},attrs:{},setAttribute(k,v){this.attrs[k]=v;}}];
+  syncPressed({dataset:{calloutMetadata:'right'},querySelectorAll:()=>buttons});
+  assert.equal(buttons[0].attrs['aria-pressed'],'false');assert.equal(buttons[1].attrs['aria-pressed'],'true');
 });
 test('a cancelled pointer or Escape abandons a drag and removes every overlay',()=>{
   const {tools,doc,figure,embed}=resizeSetup();

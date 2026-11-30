@@ -1798,7 +1798,8 @@ module.exports={FolderNotes};
 "features/figures.js":(module,exports,__awRequire)=>{
 'use strict';
 const {Component,Modal,FuzzySuggestModal,Setting,Notice,TFile}=require('obsidian');
-const {imageReference,figureMarkdown,spacedFigure}=__awRequire("features/figure-format.js");
+const {imagesIn,onlyImages,figureMarkdown,spacedFigure}=__awRequire("features/figure-format.js");
+const {findBlock}=__awRequire("features/figure-edit.js");
 const IMAGE=/\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
 class ImagePicker extends FuzzySuggestModal {
   constructor(feature,choose){
@@ -1815,10 +1816,11 @@ class FigureModal extends Modal {
   constructor(feature,editor,ctx){
     super(feature.app);this.feature=feature;this.editor=editor;this.ctx=ctx;this.source=ctx.file;
     this.snapshot=editor.getValue();this.from=editor.getCursor('from');this.to=editor.getCursor('to');
-    const selected=editor.getSelection().trim().split(/\r?\n/).filter(line=>line.trim()).map(imageReference);
-    const multi=selected.length>1&&selected.every(Boolean);
-    this.sources=multi?selected.map(reference=>({reference})):[{reference:imageReference(editor.getSelection())}];
-    this.layout=multi?'grid-2':'single';this.width='640';this.align='center';this.caption='';
+    const selected=imagesIn(editor.getSelection());
+    this.sources=selected.map(item=>({reference:item.text}));
+    this.layout=selected.length>1?'grid-2':'single';
+    this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+    this.align='center';this.caption='';
     this.closed=false;this.busy=false;feature.modals.add(this);
   }
   onOpen(){
@@ -1831,20 +1833,22 @@ class FigureModal extends Modal {
         this.layout=value;this.updateLayout();
       });
     });
-    new Setting(this.contentEl).setName('添加图片').addButton(b=>b.setButtonText('从笔记库添加').onClick(()=>{
-      if(this.busy)return;
-      new ImagePicker(this.feature,file=>{if(!this.closed&&!this.busy)this.addSources([{existing:file}]);}).open();
-    }));
     const upload=this.contentEl.createEl('input',{type:'file'});
-    upload.multiple=true;upload.accept='.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.avif';upload.setAttribute('aria-label','从电脑添加图片，可多选');
+    upload.multiple=true;upload.accept='.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.avif';upload.hidden=true;
     upload.addEventListener('change',()=>{
       if(this.busy)return;
       const files=Array.from(upload.files||[]);
       if(files.some(file=>!IMAGE.test(file.name))){new Notice('请选择支持的图片文件。');return;}
       this.addSources(files.map(local=>({local})));upload.value='';
     });
+    new Setting(this.contentEl).setName('添加图片')
+      .addButton(b=>b.setButtonText('从笔记库添加').onClick(()=>{
+        if(this.busy)return;
+        new ImagePicker(this.feature,file=>{if(!this.closed&&!this.busy)this.addSources([{existing:file}]);}).open();
+      }))
+      .addButton(b=>b.setButtonText('从电脑选择').onClick(()=>{if(!this.busy)upload.click();}));
     this.sourceList=this.contentEl.createDiv({cls:'aw-figure-list'});this.renderSources();
-    new Setting(this.contentEl).setName('图注').addText(t=>t.setPlaceholder('图 1 · 训练损失曲线').onChange(v=>this.caption=v));
+    new Setting(this.contentEl).setName('图注（可选）').addText(t=>t.setPlaceholder('图 1 · 训练损失曲线').onChange(v=>this.caption=v));
     this.widthSetting=new Setting(this.contentEl).setName('宽度（px）').addText(t=>t.setPlaceholder('原图').setValue(this.width).onChange(v=>this.width=v));
     this.alignSetting=new Setting(this.contentEl).setName('对齐').addDropdown(d=>d.addOptions({left:'左对齐',center:'居中',right:'右对齐'}).setValue(this.align).onChange(v=>this.align=v));
     this.updateLayout();
@@ -1894,7 +1898,8 @@ class FigureModal extends Modal {
       const mode=this.layout==='single'?this.align:this.layout;
       const sources=this.sources.slice();
       // Validate all slots before importing; insert the complete group atomically.
-      if(!sources.length||sources.some(source=>!source.reference&&!source.existing&&!source.local))throw Error('请为每个位置选择图片，或移除空位置。');
+      if(!sources.length)throw Error('请至少添加一张图片。');
+      if(sources.some(source=>!source.reference&&!source.existing&&!source.local))throw Error('请为每个位置选择图片，或移除空位置。');
       figureMarkdown(sources.map(()=> '![[validation.png]]'),this.caption,this.width,mode);
       if(!this.unchanged())throw Error('原笔记已变化，请关闭窗口并重新插入，避免覆盖内容。');
       this.busy=true;this.insertButton.setDisabled(true);
@@ -1930,6 +1935,21 @@ class FigureModal extends Modal {
     this.snapshot='';this.sources=[];this.sourceList=null;this.layoutDropdown=null;this.widthSetting=null;this.alignSetting=null;
   }
 }
+function convertSelection(editor) {
+  const found=onlyImages(editor.getSelection());
+  if(!found)return false;
+  const from=editor.getCursor('from'),to=editor.getCursor('to');
+  const lines=editor.getValue().split(/\r?\n/);
+  if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
+  const mode=found.length>1?'grid-2':'center';
+  const width=found.length===1&&found[0].width?String(found[0].width):'';
+  const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
+  const before=editor.getRange({line:0,ch:0},from);
+  const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};
+  const after=editor.getRange(to,end);
+  editor.replaceRange(spacedFigure(before,after,markdown),from,to);
+  return true;
+}
 class Figures extends Component {
   constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.modals=new Set();this.stopped=false;}
   onload(){
@@ -1937,10 +1957,21 @@ class Figures extends Component {
       if(!(ctx.file instanceof TFile)||ctx.file.extension!=='md')return false;
       if(!checking)new FigureModal(this,editor,ctx).open();return true;
     }});
+    this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor)=>this.menu(menu,editor)));
+  }
+  menu(menu,editor){
+    if(!editor)return;
+    const found=onlyImages(editor.getSelection());
+    if(!found)return;
+    const from=editor.getCursor('from'),to=editor.getCursor('to');
+    const lines=editor.getValue().split(/\r?\n/);
+    if(findBlock(lines,from.line)||findBlock(lines,to.line))return;
+    const label=found.length>1?`转为排版插图（${found.length} 张 · 2 列）`:'转为排版插图（居中）';
+    menu.addItem(item=>item.setTitle(label).setIcon('layout-grid').onClick(()=>convertSelection(editor)));
   }
   onunload(){this.stopped=true;for(const modal of [...this.modals])modal.close();this.modals.clear();}
 }
-module.exports={Figures,FigureModal};
+module.exports={Figures,FigureModal,convertSelection};
 
 },
 "features/figure-format.js":(module,exports,__awRequire)=>{
@@ -1949,42 +1980,183 @@ module.exports={Figures,FigureModal};
 // grid-N (N columns) and mosaic-left/right (one large image beside a stack of the others).
 const GROUP=/^(?:grid-[1-4]|mosaic-(?:left|right))$/;
 const LAYOUT=/^(?:left|center|right|grid-[1-4]|mosaic-(?:left|right))$/;
+const SIZE_PART=/^(\d+)(?:x\d+)?$/;
 // Which family a figure renders as. Matches the stylesheet's [data-callout-metadata^="grid-"]
 // prefix test, so a hand-typed grid-5 still behaves as a group and can be switched to a valid one.
 const isGroup=meta=>/^(?:grid|mosaic)-/.test(meta);
-function imageReference(text) {
-  const s=text.trim();
-  if((s.match(/!\[/g)||[]).length!==1)return null;
-  return /^!\[\[[^\r\n]+\]\]$/.test(s) || /^!\[[^\]\r\n]*\]\([^\r\n]+\)$/.test(s) ? s : null;
+
+function parseWikiInner(inner) {
+  const parts=inner.split('|');
+  const target=parts[0];
+  if(!target)return null;
+  if(parts.length===1)return {target,alias:'',width:null};
+  const last=SIZE_PART.exec(parts[parts.length-1].trim());
+  if(last)return {target,alias:parts.slice(1,-1).join('|'),width:Number(last[1])||null};
+  return {target,alias:parts.slice(1).join('|'),width:null};
 }
-function figureMarkdown(reference, caption, width='640', align='center') {
+function parseMdAlt(alt) {
+  const m=/^(.*)\|(\d+)(?:x\d+)?$/.exec(alt);
+  return m?{alt:m[1],width:Number(m[2])||null}:{alt,width:null};
+}
+// Scan Markdown/Wikilink image embeds in order, supporting wikilink aliases (|alt|width)
+// and balanced parentheses or angle brackets in Markdown destinations.
+function imagesIn(text) {
+  const s=String(text||''),found=[];
+  let i=0;
+  while(i<s.length){
+    const at=s.indexOf('![',i);
+    if(at<0)break;
+    if(s[at+2]==='['){
+      const end=s.indexOf(']]',at+3);
+      if(end>at+3&&!/[\r\n]/.test(s.slice(at+3,end))){
+        const parsed=parseWikiInner(s.slice(at+3,end));
+        if(parsed){found.push({text:s.slice(at,end+2),index:at,width:parsed.width});i=end+2;continue;}
+      }
+      i=at+2;continue;
+    }
+    const closeBracket=s.indexOf(']',at+2);
+    if(closeBracket<0||s[closeBracket+1]!=='('||/[\r\n]/.test(s.slice(at+2,closeBracket))){i=at+2;continue;}
+    let j=closeBracket+2,closeParen=-1;
+    if(s[j]==='<'){
+      const closeAngle=s.indexOf('>',j+1);
+      if(closeAngle>j+1&&!/[\r\n]/.test(s.slice(j+1,closeAngle))){
+        let k=closeAngle+1;
+        while(k<s.length&&s[k]!==')'&&s[k]!=='\r'&&s[k]!=='\n')k++;
+        if(s[k]===')')closeParen=k;
+      }
+    }else{
+      let depth=1;
+      while(j<s.length&&depth>0&&s[j]!=='\r'&&s[j]!=='\n'){
+        if(s[j]==='\\'){j+=2;continue;}
+        if(s[j]==='(')depth++;
+        else if(s[j]===')'){depth--;if(depth===0){closeParen=j;break;}}
+        j++;
+      }
+    }
+    if(closeParen>closeBracket+2){
+      const {width}=parseMdAlt(s.slice(at+2,closeBracket));
+      found.push({text:s.slice(at,closeParen+1),index:at,width});
+      i=closeParen+1;continue;
+    }
+    i=at+2;
+  }
+  return found;
+}
+function imageReference(text) {
+  const s=String(text||'').trim();
+  const found=imagesIn(s);
+  return found.length===1&&found[0].index===0&&found[0].text.length===s.length?s:null;
+}
+function replaceWidth(embed, width) {
+  const size=width?'|'+width:'';
+  if(embed.startsWith('![[')){
+    const parsed=parseWikiInner(embed.slice(3,-2));
+    if(!parsed)return embed;
+    return `![[${parsed.target}${parsed.alias?'|'+parsed.alias:''}${size}]]`;
+  }
+  const closeBracket=embed.indexOf(']',2);
+  if(closeBracket<0)return embed;
+  const {alt}=parseMdAlt(embed.slice(2,closeBracket));
+  return `![${alt}${size}]${embed.slice(closeBracket+1)}`;
+}
+function onlyImages(text) {
+  const s=String(text||''),found=imagesIn(s);
+  if(!found.length)return null;
+  let pos=0;
+  for(const item of found){
+    if(s.slice(pos,item.index).trim())return null;
+    pos=item.index+item.text.length;
+  }
+  return s.slice(pos).trim()?null:found;
+}
+function figureMarkdown(reference, caption='', width='640', align='center') {
   const references=Array.isArray(reference)?reference:[reference];
   const grid=GROUP.test(align);
   if(grid ? references.length<2 : references.length!==1)throw Error(grid?'多图布局至少需要两张图片。':'多张图片请选择多图布局。');
   const images=references.map(imageReference);
   if(images.some(image=>!image))throw Error('请为每个位置选择一张图片。');
-  const size=grid?'':String(width).trim();
+  const size=grid?'':String(width??'').trim();
   if(size && (!/^\d+$/.test(size) || Number(size)<1 || Number(size)>4096))throw Error('宽度请输入 1–4096 的整数，留空使用原图宽度。');
   if(!grid&&!['left','center','right'].includes(align))throw Error('不支持的对齐方式。');
-  const title=String(caption).replace(/[\r\n]+/g,' ').trim();
-  if(!title)throw Error('请填写图注，例如「图 1 · 训练损失曲线」。');
-  const embeds=images.map(image=>{
-  let embed;
-  if(image.startsWith('![[')) {
-    const target=image.slice(3,-2).split('|')[0];
-    embed=`![[${target}${size?'|'+Number(size):''}]]`;
-  } else {
-    embed=image.replace(/^!\[([^\]]*)\]/,(_m,alt)=>`![${alt.replace(/\|\d+(?:x\d+)?$/,'')}${size?'|'+Number(size):''}]`);
-  }
-  return embed;
-  });
-  return `> [!figure|${align}] ${title}\n${embeds.map(embed=>'> '+embed).join('\n')}`;
+  const title=String(caption??'').replace(/[\r\n]+/g,' ').trim();
+  const embeds=images.map(image=>replaceWidth(image,size?Number(size):null));
+  return `> [!figure|${align}]${title?' '+title:''}\n${embeds.map(embed=>'> '+embed).join('\n')}`;
 }
 function spacedFigure(before,after,figure) {
   return (before && !before.endsWith('\n\n') ? before.endsWith('\n')?'\n':'\n\n' : '')
     +figure+(after ? after.startsWith('\n\n')?'':after.startsWith('\n')?'\n':'\n\n' : '\n');
 }
-module.exports={imageReference,figureMarkdown,spacedFigure,GROUP,LAYOUT,isGroup};
+module.exports={imageReference,imagesIn,onlyImages,replaceWidth,figureMarkdown,spacedFigure,GROUP,LAYOUT,isGroup};
+
+},
+"features/figure-edit.js":(module,exports,__awRequire)=>{
+'use strict';
+// Line-level edits of a figure callout. Every function takes the note's lines and
+// returns new lines; nothing here touches the DOM or the vault.
+const {LAYOUT,isGroup,imagesIn,replaceWidth}=__awRequire("features/figure-format.js");
+const HEADER=/^(\s*>\s*)\[!(figure|table)(?:\|([^\]]*))?\]([+-]?)(.*)$/i;
+const QUOTED=/^\s*>/;
+
+// Walk up to the callout header and down to its last quoted line.
+function findBlock(lines, line) {
+  if(line<0||line>=lines.length||!QUOTED.test(lines[line]))return null;
+  let start=line;
+  while(start>0&&!HEADER.test(lines[start])&&QUOTED.test(lines[start-1]))start--;
+  const header=HEADER.exec(lines[start]);
+  if(!header||header[2].toLowerCase()!=='figure')return null;
+  let end=start;
+  while(end+1<lines.length&&QUOTED.test(lines[end+1])&&!HEADER.test(lines[end+1]))end++;
+  // Every image, in the order they render: its line and its place on that line.
+  const images=[];
+  for(let i=start+1;i<=end;i++)imagesIn(lines[i]).forEach((found,at)=>images.push({line:i,at,width:found.width}));
+  return {start,end,prefix:header[1],meta:(header[3]||'').trim(),fold:header[4],caption:header[5],images};
+}
+function setWidth(lines, block, imageIndex, width) {
+  const image=block.images[imageIndex];
+  if(!image)throw Error('找不到这张图片。');
+  if(width!==null&&(!Number.isInteger(width)||width<1||width>4096))throw Error('宽度需为 1–4096 的整数。');
+  const next=lines.slice();
+  next[image.line]=replaceImage(lines[image.line],image.at,found=>replaceWidth(found.text,width));
+  return next;
+}
+// The line with its at-th image rewritten.
+function replaceImage(text,at,rewrite){
+  const found=imagesIn(text)[at];
+  if(!found)throw Error('找不到这张图片。');
+  return text.slice(0,found.index)+rewrite(found)+text.slice(found.index+found.text.length);
+}
+function setMeta(lines, block, meta) {
+  if(!LAYOUT.test(meta))throw Error('不支持的布局。');
+  const grid=isGroup(meta),wasGrid=isGroup(block.meta);
+  if(grid!==wasGrid)throw Error(grid?'单图不能切换为多图布局。':'多图组只能切换多图布局。');
+  const next=lines.slice();
+  next[block.start]=`${block.prefix}[!figure|${meta}]${block.fold}${block.caption}`;
+  return next;
+}
+// Reorder images; captions, blank quoted lines and other content stay put. With one image per
+// line the image lines move; when images share a line, the embeds trade places instead.
+function moveImage(lines, block, from, to) {
+  const images=block.images;
+  const valid=i=>Number.isInteger(i)&&i>=0&&i<images.length;
+  if(!valid(from)||!valid(to))throw Error('找不到要移动的图片。');
+  const shared=new Set(images.map(image=>image.line)).size<images.length;
+  const order=images.map(image=>shared?imagesIn(lines[image.line])[image.at].text:lines[image.line]);
+  const [moved]=order.splice(from,1);order.splice(to,0,moved);
+  const next=lines.slice();
+  // From the last image back, so the positions of earlier images on a line stay valid.
+  for(let i=images.length-1;i>=0;i--){
+    const {line,at}=images[i];
+    next[line]=shared?replaceImage(next[line],at,()=>order[i]):order[i];
+  }
+  return next;
+}
+// "图 1"、"表 2-3"、"Figure 4"、"Fig. 5"、"Table 6": the label part of a caption.
+const LABEL=/^\s*((?:图|表|Fig\.?|Figure|Table)\s*\d+(?:[.\-–]\d+)*)/i;
+function captionLabel(text) {
+  const m=LABEL.exec(text);
+  return m?{label:m[1],rest:text.slice(m[0].length)}:null;
+}
+module.exports={findBlock,setWidth,setMeta,moveImage,captionLabel,imagesIn,replaceWidth,isGroup};
 
 },
 "features/screenshot-names.js":(module,exports,__awRequire)=>{
@@ -2090,13 +2262,28 @@ function markLabel(title) {
   label.className='aw-caption-label';label.textContent=found.label;
   first.textContent=found.rest;title.insertBefore(label,first);
 }
+// Hide Obsidian's auto-generated "Figure" placeholder when a figure callout has no caption.
+function syncCaption(figure) {
+  const title=figure.querySelector?.(':scope > .callout-title .callout-title-inner');
+  if(!title)return;
+  const text=String(title.textContent||'').trim();
+  const untitled=!text||text==='Figure';
+  figure.classList?.toggle('aw-figure-untitled',untitled);
+  if(!untitled)markLabel(title);
+}
+function syncPressed(figure) {
+  const meta=figure.dataset?.calloutMetadata||'center';
+  figure.querySelectorAll?.(':scope > .aw-figure-bar .aw-figure-option')?.forEach(b=>{
+    b.setAttribute('aria-pressed',String(b.dataset.awMeta===meta));
+  });
+}
 
 // Hover tools for figure callouts: a layout bar, a resize handle on every image (snapping
 // to column fractions with an outline), and a move grip. Dragging a grid image outlines the
 // slot it would land in; dragging a single image outlines the left / centre / right
 // positions. Every change is written back to the note's Markdown, so print follows.
 class FigureTools extends Component {
-  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;}
+  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;}
   onload(){
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
@@ -2114,16 +2301,18 @@ class FigureTools extends Component {
     owner.registerDomEvent(doc,'mouseover',event=>this.hover(event));
     owner.registerDomEvent(doc,'pointerdown',event=>this.pointerDown(event),true);
   }
-  // Reading view (and rendered callouts in Live Preview): label captions and keep each
-  // figure's context, which tells where its section is in the note at edit time.
+  // Reading view (and rendered callouts in Live Preview): label captions, hide default "Figure"
+  // placeholder on untitled figures, and keep each figure's context for reading-view edits.
   process(el,ctx){
     const titles=[...el.querySelectorAll(CAPTIONED)];
     if(el.matches?.(CAPTIONED))titles.push(el);
     titles.forEach(markLabel);
-    if(!ctx?.getSectionInfo?.(el))return;
     const figures=[...el.querySelectorAll(FIGURE)];
     if(el.matches?.(FIGURE))figures.push(el);
-    for(const figure of figures)this.contexts.set(figure,ctx);
+    for(const figure of figures){
+      syncCaption(figure);
+      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,ctx);
+    }
   }
   // The Markdown view a figure belongs to; null for figures in embedded notes, hover previews
   // and other views, which are not edited in place.
@@ -2134,14 +2323,16 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||this.decorated.has(figure)||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
+      syncCaption(figure);syncPressed(figure);return;
+    }
     this.decorate(figure);
   }
   decorate(figure){
     this.decorated.add(figure);
     const doc=figure.ownerDocument,meta=figure.dataset.calloutMetadata||'center',group=Edit.isGroup(meta);
-    const title=figure.querySelector(':scope > .callout-title .callout-title-inner');
-    if(title)markLabel(title);
+    syncCaption(figure);
     figure.classList.add('aw-figure-editable');
     const bar=doc.createElement('div');bar.className='aw-figure-bar';bar.contentEditable='false';
     const add=(value,label,iconName,text,cls='')=>{
@@ -2162,7 +2353,7 @@ class FigureTools extends Component {
       const grip=doc.createElement('span');grip.contentEditable='false';grip.dataset.awIndex=String(index);grip.className='aw-figure-grip';
       grip.title=group?'拖动到另一个位置':'拖到左、中、右对齐位置';setIcon(grip,group?'grip-vertical':'move');
       const handle=doc.createElement('span');handle.contentEditable='false';handle.dataset.awIndex=String(index);
-      handle.className='aw-figure-resize';handle.title='拖动调整宽度';
+      handle.className='aw-figure-resize';handle.title='拖动调整宽度，双击恢复默认';
       embed.append(grip,handle);
     });
   }
@@ -2181,7 +2372,16 @@ class FigureTools extends Component {
       return;
     }
     const index=Number(target.dataset.awIndex),embed=target.closest('.image-embed');
-    if(target.classList.contains('aw-figure-resize'))this.startResize(event,figure,embed,index);
+    if(target.classList.contains('aw-figure-resize')){
+      const now=Date.now(),prev=this.lastResizeTap;
+      if(prev&&prev.target===target&&now-prev.at<400){
+        this.lastResizeTap=null;
+        void this.edit(figure,numbered(figure,(lines,block)=>Edit.setWidth(lines,block,index,null)));
+        return;
+      }
+      this.lastResizeTap={target,at:now};
+      this.startResize(event,figure,embed,index);
+    }
     else if(Edit.isGroup(figure.dataset.calloutMetadata||''))this.startReorder(event,figure,embed,index);
     else this.startAlign(event,figure,embed);
   }
@@ -2199,7 +2399,10 @@ class FigureTools extends Component {
   startResize(event,figure,embed,index){
     const img=embed?.querySelector('img');
     if(!img)return;
-    const group=Edit.isGroup(figure.dataset.calloutMetadata||'');
+    const meta=figure.dataset.calloutMetadata||'center',group=Edit.isGroup(meta);
+    // Track the dragged edge 1:1: left-aligned grows right (+1x), right-aligned drags bottom-left (-1x),
+    // and centred single or grid/mosaic cells grow symmetrically from centre (+2x).
+    const scale=!group&&meta==='left'?1:!group&&meta==='right'?-1:2;
     const start=img.getBoundingClientRect(),x=event.clientX,ratio=start.height/Math.max(1,start.width);
     // Single images snap to fractions of the text column; grid images are capped by their cell.
     const column=group?null:(figure.querySelector(':scope > .callout-content')?.getBoundingClientRect().width||null);
@@ -2217,7 +2420,8 @@ class FigureTools extends Component {
     const guide=column?this.outline(figure,'aw-figure-guide',''):null;
     if(guide)guide.hidden=true;
     this.gesture.onMove=move=>{
-      const raw=Math.max(MIN_WIDTH,start.width+move.clientX-x),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
+      if(Math.abs(move.clientX-x)>=3)this.lastResizeTap=null;
+      const raw=Math.max(MIN_WIDTH,start.width+(move.clientX-x)*scale),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
       width=Math.min(snapped.width,column||Infinity);fraction=snapped.fraction;
       img.style.width=Math.round(width)+'px';
       const shown=Math.round(img.getBoundingClientRect().width||width);
@@ -2376,90 +2580,11 @@ class FigureTools extends Component {
     }catch(error){new Notice(error?.message||'修改插图失败。');return false;}
   }
   displaySettings(container){
-    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动右下角圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
+    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
       .addToggle(t=>t.setValue(this.enabled()).onChange(v=>{this.plugin.data.settings.figureTools=v;this.plugin.applyAppearanceEverywhere();this.plugin.changed();}));
   }
 }
-module.exports={FigureTools,markLabel,nearestSlot,snapWidth,numbered};
-
-},
-"features/figure-edit.js":(module,exports,__awRequire)=>{
-'use strict';
-// Line-level edits of a figure callout. Every function takes the note's lines and
-// returns new lines; nothing here touches the DOM or the vault.
-const {LAYOUT,isGroup}=__awRequire("features/figure-format.js");
-const HEADER=/^(\s*>\s*)\[!(figure|table)(?:\|([^\]]*))?\]([+-]?)(.*)$/i;
-const QUOTED=/^\s*>/;
-const IMAGE=/!\[\[([^\]|]+)(?:\|(\d+)(?:x\d+)?)?\]\]|!\[([^\]|]*)(?:\|(\d+)(?:x\d+)?)?\]\(([^)]+)\)/g;
-
-function imagesIn(text) {
-  return [...text.matchAll(IMAGE)].map(m=>({text:m[0],index:m.index,width:Number(m[2]||m[4])||null}));
-}
-// Walk up to the callout header and down to its last quoted line.
-function findBlock(lines, line) {
-  if(line<0||line>=lines.length||!QUOTED.test(lines[line]))return null;
-  let start=line;
-  while(start>0&&!HEADER.test(lines[start])&&QUOTED.test(lines[start-1]))start--;
-  const header=HEADER.exec(lines[start]);
-  if(!header||header[2].toLowerCase()!=='figure')return null;
-  let end=start;
-  while(end+1<lines.length&&QUOTED.test(lines[end+1])&&!HEADER.test(lines[end+1]))end++;
-  // Every image, in the order they render: its line and its place on that line.
-  const images=[];
-  for(let i=start+1;i<=end;i++)imagesIn(lines[i]).forEach((found,at)=>images.push({line:i,at,width:found.width}));
-  return {start,end,prefix:header[1],meta:(header[3]||'').trim(),fold:header[4],caption:header[5],images};
-}
-function replaceWidth(embed, width) {
-  const size=width?'|'+width:'';
-  if(embed.startsWith('![['))return embed.replace(/^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/,(_m,target)=>`![[${target}${size}]]`);
-  return embed.replace(/^!\[([^\]|]*)(?:\|[^\]]*)?\]/,(_m,alt)=>`![${alt}${size}]`);
-}
-function setWidth(lines, block, imageIndex, width) {
-  const image=block.images[imageIndex];
-  if(!image)throw Error('找不到这张图片。');
-  if(width!==null&&(!Number.isInteger(width)||width<1||width>4096))throw Error('宽度需为 1–4096 的整数。');
-  const next=lines.slice();
-  next[image.line]=replaceImage(lines[image.line],image.at,found=>replaceWidth(found.text,width));
-  return next;
-}
-// The line with its at-th image rewritten.
-function replaceImage(text,at,rewrite){
-  const found=imagesIn(text)[at];
-  if(!found)throw Error('找不到这张图片。');
-  return text.slice(0,found.index)+rewrite(found)+text.slice(found.index+found.text.length);
-}
-function setMeta(lines, block, meta) {
-  if(!LAYOUT.test(meta))throw Error('不支持的布局。');
-  const grid=isGroup(meta),wasGrid=isGroup(block.meta);
-  if(grid!==wasGrid)throw Error(grid?'单图不能切换为多图布局。':'多图组只能切换多图布局。');
-  const next=lines.slice();
-  next[block.start]=`${block.prefix}[!figure|${meta}]${block.fold}${block.caption}`;
-  return next;
-}
-// Reorder images; captions, blank quoted lines and other content stay put. With one image per
-// line the image lines move; when images share a line, the embeds trade places instead.
-function moveImage(lines, block, from, to) {
-  const images=block.images;
-  const valid=i=>Number.isInteger(i)&&i>=0&&i<images.length;
-  if(!valid(from)||!valid(to))throw Error('找不到要移动的图片。');
-  const shared=new Set(images.map(image=>image.line)).size<images.length;
-  const order=images.map(image=>shared?imagesIn(lines[image.line])[image.at].text:lines[image.line]);
-  const [moved]=order.splice(from,1);order.splice(to,0,moved);
-  const next=lines.slice();
-  // From the last image back, so the positions of earlier images on a line stay valid.
-  for(let i=images.length-1;i>=0;i--){
-    const {line,at}=images[i];
-    next[line]=shared?replaceImage(next[line],at,()=>order[i]):order[i];
-  }
-  return next;
-}
-// "图 1"、"表 2-3"、"Figure 4"、"Fig. 5"、"Table 6": the label part of a caption.
-const LABEL=/^\s*((?:图|表|Fig\.?|Figure|Table)\s*\d+(?:[.\-–]\d+)*)/i;
-function captionLabel(text) {
-  const m=LABEL.exec(text);
-  return m?{label:m[1],rest:text.slice(m[0].length)}:null;
-}
-module.exports={findBlock,setWidth,setMeta,moveImage,captionLabel,imagesIn,isGroup};
+module.exports={FigureTools,markLabel,syncCaption,syncPressed,nearestSlot,snapWidth,numbered};
 
 },
 "features/annotations.js":(module,exports,__awRequire)=>{

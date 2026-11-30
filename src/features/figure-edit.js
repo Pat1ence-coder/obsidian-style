@@ -1,14 +1,10 @@
 'use strict';
 // Line-level edits of a figure callout. Every function takes the note's lines and
 // returns new lines; nothing here touches the DOM or the vault.
-const {LAYOUT,isGroup}=require('./figure-format');
+const {LAYOUT,isGroup,imagesIn,replaceWidth}=require('./figure-format');
 const HEADER=/^(\s*>\s*)\[!(figure|table)(?:\|([^\]]*))?\]([+-]?)(.*)$/i;
 const QUOTED=/^\s*>/;
-const IMAGE=/!\[\[([^\]|]+)(?:\|(\d+)(?:x\d+)?)?\]\]|!\[([^\]|]*)(?:\|(\d+)(?:x\d+)?)?\]\(([^)]+)\)/g;
 
-function imagesIn(text) {
-  return [...text.matchAll(IMAGE)].map(m=>({text:m[0],index:m.index,width:Number(m[2]||m[4])||null}));
-}
 // Walk up to the callout header and down to its last quoted line.
 function findBlock(lines, line) {
   if(line<0||line>=lines.length||!QUOTED.test(lines[line]))return null;
@@ -22,11 +18,6 @@ function findBlock(lines, line) {
   const images=[];
   for(let i=start+1;i<=end;i++)imagesIn(lines[i]).forEach((found,at)=>images.push({line:i,at,width:found.width}));
   return {start,end,prefix:header[1],meta:(header[3]||'').trim(),fold:header[4],caption:header[5],images};
-}
-function replaceWidth(embed, width) {
-  const size=width?'|'+width:'';
-  if(embed.startsWith('![['))return embed.replace(/^!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/,(_m,target)=>`![[${target}${size}]]`);
-  return embed.replace(/^!\[([^\]|]*)(?:\|[^\]]*)?\]/,(_m,alt)=>`![${alt}${size}]`);
 }
 function setWidth(lines, block, imageIndex, width) {
   const image=block.images[imageIndex];
@@ -73,4 +64,4 @@ function captionLabel(text) {
   const m=LABEL.exec(text);
   return m?{label:m[1],rest:text.slice(m[0].length)}:null;
 }
-module.exports={findBlock,setWidth,setMeta,moveImage,captionLabel,imagesIn,isGroup};
+module.exports={findBlock,setWidth,setMeta,moveImage,captionLabel,imagesIn,replaceWidth,isGroup};
