@@ -283,12 +283,24 @@ test('small fixes stay: search text clears its buttons, no permanent divider, no
   // Newer Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, so the standard property must be there.
   assert.match(plugin,/\.aw-has-ruler :is\(\.cm-scroller,\.markdown-preview-view\) \{scrollbar-width: none;\}/);
 });
-test('tables look the same in Live Preview and reading view: academia is excluded through ancestors, one cell spacing, full width',()=>{
+test('tables look the same in Live Preview and reading view: academia is excluded through ancestors, one cell spacing, content width',()=>{
   const css=fs.readFileSync(path.join(path.resolve(__dirname,'..'),'dist/snippets/style.css'),'utf8');
   // Live Preview's table widget is itself .markdown-rendered inside the note's .markdown-source-view.
   const slab=css.match(/:is\(\.markdown-rendered,\.markdown-source-view\):not\([^)]*\) table/g);
   assert.equal(slab.length,3);for(const s of slab)assert.match(s,/:not\(\.academia, \.academia \*\)/);
   assert.doesNotMatch(css,/,\.markdown-source-view\):not\(\.academia\) table/,'the slab never excludes academia on the element alone');
+  // Obsidian insets the cell-selection overlay with calc(-1 * var(--table-border-width)); a unitless 0 voids it.
+  assert.match(css,/--table-border-width: 0px;/);
+  assert.doesNotMatch(css,/--table-border-width: 0;/,'unitless 0 hides the Live Preview cell selection');
+  const slabRule=css.match(/:not\(\.academia, \.academia \*\) table \{[^}]*\}/)[0];
+  assert.doesNotMatch(slabRule,/overflow: hidden/,'rounded by corner cells, so the selection outline is not clipped');
+  assert.match(css,/table > thead > tr:first-child > :first-child \{border-start-start-radius: var\(--aw-table-inner-radius, 0px\);\}/);
+  // Selection outline: 1.5px, flush with the 1px frame on every side, the frame's own curve only at table corners.
+  assert.match(css,/--table-selection-border-width: 1\.5px;/);
+  assert.match(slabRule,/--aw-table-frame: 1px;[\s\S]*--aw-table-edge-radius: 0px;/);
+  assert.match(css,/:first-child\.is-selected\.start::after \{inset-inline-start: calc\(-1 \* var\(--aw-table-frame, var\(--table-selection-border-width\)\)\);\}/);
+  assert.match(css,/tr:last-child > :is\(th,td\)\.is-selected\.bottom::after \{bottom: calc\(-1 \* var\(--aw-table-bottom-reach, var\(--table-selection-border-width\)\)\);\}/);
+  assert.match(css,/th:first-child\.is-selected\.top\.start::after \{border-start-start-radius: var\(--aw-table-radius, var\(--table-selection-border-radius\)\);\}/);
   // One cell spacing variable: on the cell in reading view, on .table-cell-wrapper in Live Preview.
   assert.match(css,/:is\(\.markdown-rendered,\.markdown-source-view\) table \{--aw-cell-pad:10px 14px;\}/);
   assert.match(css,/\.experiment table \{--aw-cell-pad:8px 12px;\}/);
@@ -296,6 +308,12 @@ test('tables look the same in Live Preview and reading view: academia is exclude
   assert.match(css,/table :is\(th,td\) \{\n[^}]*padding:var\(--aw-cell-pad\);/);
   assert.doesNotMatch(css,/:not\(\.academia, \.academia \*\) table :is\(th,td\) \{[^}]*padding/,'the slab sets the variable, not the padding');
   assert.match(css,/body \.markdown-source-view\.mod-cm6 \.cm-table-widget :is\(th,td\) > \.table-cell-wrapper \{padding:var\(--aw-cell-pad\);\}/);
-  // Live Preview's .table-wrapper is fit-content; it spans the line wherever reading view is full width.
-  assert.match(css,/body \.markdown-source-view\.mod-cm6:is\(:not\(\.academia\),\.wideTable\) \.cm-table-widget \.table-wrapper \{width:100%;\}/);
+  // Tables take their content width in both views; only wideTable spans the line.
+  assert.match(css,/:is\(\.markdown-rendered,\.markdown-source-view\) table \{\n  width:auto;max-width:100%;/);
+  assert.match(css,/body \.markdown-source-view\.mod-cm6\.wideTable \.cm-table-widget \.table-wrapper \{width:100%;\}/);
+  assert.doesNotMatch(css,/:is\(:not\(\.academia\),\.wideTable\) \.cm-table-widget \.table-wrapper/,'no forced full width in Live Preview');
+  // Header labels stay on one line, so a short column is never squeezed to one Chinese character.
+  assert.match(css,/table > thead \{--table-white-space: nowrap;\}/);
+  // A captioned table shrinks with its table so the caption stays centred over it.
+  assert.match(css,/\.callout\[data-callout="table"\]:not\(\.wideTable \*\) \{width: fit-content;max-width: 100%;margin-inline: auto;align-items: center;\}/);
 });

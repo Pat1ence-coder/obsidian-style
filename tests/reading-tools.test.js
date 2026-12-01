@@ -548,7 +548,7 @@ test('typography auto-spacing, orphan prevention, static sidebars with narrow-dr
   assert.match(snippet,/text-autospace:\s*normal;/);
   assert.match(snippet,/text-spacing-trim:\s*trim-start;/);
   assert.match(snippet,/code,pre,kbd,mjx-container,\.math,\.cm-inline-code,\.HyperMD-codeblock,\.cm-hmd-frontmatter\)\s*\{\s*text-autospace:\s*no-autospace;/);
-  assert.match(snippet,/body:not\(\.is-ios\) \.markdown-rendered :is\(p,li,blockquote,td,th,\.callout-content\):not\(\.no-cjk \*\) \{text-wrap: pretty;\}/);
+  assert.match(snippet,/body:not\(\.is-ios\) \.markdown-rendered :is\(p,li,blockquote,td,\.callout-content\):not\(\.no-cjk \*\) \{text-wrap: pretty;\}/,'header cells keep nowrap, so they are not in the pretty list');
   // 2. Static ribbon & sidebars: narrow-drag min-width guardrails stay; no edge-hover popout or layout push; zero backdrop blur or will-change.
   assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-sidedock:not\(\.is-sidedock-collapsed\) \{\s*min-width: 204px;/);
   assert.match(snippet,/body\.mod-macos\.is-hidden-frameless:not\(\.is-fullscreen\):not\(\.is-mobile\):not\(\.show-ribbon\) \.workspace-split\.mod-sidedock\.mod-left-split:not\(\.is-sidedock-collapsed\) \{\s*min-width: 248px;/);

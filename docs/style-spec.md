@@ -65,8 +65,11 @@ glass.css 中的规则全部写在 @media screen 中，打印与 PDF 不受影�
 - 表格：分离边框，10px 圆角细框白底板（--aw-glass-table），表头为微灰底（--ds-inset-bg）；academia 三线表保持不变。
 - 实时预览中的表格与阅读视图一致。
   - Obsidian 的表格部件本身带 .markdown-rendered，却位于 .markdown-source-view 之内，所以白色底板用 `:not(.academia, .academia *)` 从祖先上排除 academia。
-  - 单元格间距是表格上的变量 --aw-cell-pad（默认 10px 14px，experiment 8px 12px，白色底板 12px 16px）：阅读视图加在单元格上；实时预览的单元格本身无内边距，加在 .table-cell-wrapper 上。
-  - 实时预览的 .table-wrapper 默认按内容收缩（fit-content），除未加 wideTable 的 academia 外都设为整行宽，与阅读视图的满宽表格相同。
+  - 单元格间距是表格上的变量 --aw-cell-pad（默认 10px 14px，experiment 8px 12px，白色底板 9px 14px）：阅读视图加在单元格上；实时预览的单元格本身无内边距，加在 .table-cell-wrapper 上。
+  - 表格宽度按内容决定，最宽到正文行宽；加了 wideTable 的笔记铺满行宽。实时预览的 .table-wrapper 本来就按内容收缩（fit-content），只有 wideTable 时设为整行宽。
+  - 带表注的表格（`[!table]`）连同表注按表格宽度收窄并居中，表注始终在表格正上方；打印仍按 print.css 满宽。
+  - 屏幕上表头文字不折行（`--table-white-space: nowrap`），避免短列被长列挤成一个字宽；正文单元格照常折行。
+  - Live Preview 选中单元格：靛蓝浅底加 1.5px 靛蓝边框；贴着表格外框的边与外框重合，表格四角沿用外框的 10px 圆角。
 - 代码块为细边框浅底（--ds-code-bg）；图片为 10px 圆角加 1px 细描边，不加白色外衬底。
 
 看板（workbench-glass.css，仅插件样式）：
@@ -89,7 +92,7 @@ glass.css 中的规则全部写在 @media screen 中，打印与 PDF 不受影�
 
 ## 表格与插图
 
-普通表格使用细线、浅色表头、等宽数字，尊重 Markdown 的左右/居中对齐。experiment 使用紧凑单元格；academia 保留三线表；wideTable 保留满宽。
+普通表格使用细线、浅色表头、等宽数字，尊重 Markdown 的左右/居中对齐，宽度按内容决定。experiment 使用紧凑单元格；academia 保留三线表；wideTable 铺满行宽。
 
 figure 语法不变，支持单图、grid-1 到 grid-4，以及「一大多小」的 mosaic-left / mosaic-right（第一张为大图，占满另一列所有行；两列约 3:2；520px 以下竖排）。屏幕上：未指定宽度的单图最宽 720px，所有插图最高 min(72vh, 680px) 并保持比例；多图组每列最宽 420px 并居中，小图保持原始尺寸而不拉伸。指定了像素宽度（如 |640）的图片按作者设置显示，多图组中同样生效，但不超过所在格子。打印与 PDF 不受这些上限影响。图注位于底部，表注（[!table] Callout）位于表格上方，标签加粗并使用标题字体，图注与表注字号为正文的 0.8125 倍（小 0.75、大 0.875；打印 8/9/10pt）。图片保持比例，不强加科学图表圆角。多图按指定列数换行，720px 以下缩为两列，520px 以下竖排。图片内部的字号由原图决定，应为多列打印准备足够清晰的标签。
 

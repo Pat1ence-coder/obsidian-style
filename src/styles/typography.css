@@ -53,7 +53,9 @@ body {
   text-autospace: no-autospace;
 }
 /* Prevent trailing single-character orphans in reading paragraphs without reflowing the live editor. */
-body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,th,.callout-content):not(.no-cjk *) {text-wrap: pretty;}
+/* Header cells are left out: text-wrap shares its wrap mode with white-space, and table headers keep
+   theirs at nowrap (see the table rules) so a short column is never squeezed to one character. */
+body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):not(.no-cjk *) {text-wrap: pretty;}
 .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {letter-spacing: 0;margin-block-start: 1.5em;margin-block-end: .55em;text-wrap: balance;}
 .markdown-rendered > :is(h1,h2,h3,h4,h5,h6):first-child {margin-block-start: 0;}
 .markdown-preview-view .inline-title,

@@ -30,19 +30,62 @@
   body:is(.theme-light,.theme-dark) .markdown-rendered mark {padding: .05em .22em;border-radius: 3px;}
   body:is(.theme-light,.theme-dark) .markdown-rendered pre {border: 1px solid var(--ds-border);background: var(--ds-code-bg);box-shadow: none;}
 
-  /* Tables: clean hairline frame with subtle header wash (the three-line academia table stays). */
+  /* Tables: clean hairline frame with subtle header wash (the three-line academia table stays).
+     The corners are rounded on the corner cells rather than with overflow: hidden, so Obsidian's
+     cell-selection outline is not clipped where a selection touches the frame. The frame is the
+     strongest line; the header rule keeps it, rows between body lines are a step fainter. */
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view):not(.academia, .academia *) table {
     border-collapse: separate;
     border-spacing: 0;
     border: 1px solid var(--ds-border);
-    border-radius: 10px;
-    overflow: hidden;
+    border-radius: var(--aw-table-radius);
     background: var(--aw-glass-table);
     box-shadow: none;
-    --aw-cell-pad: 12px 16px;
+    --aw-cell-pad: 9px 14px;
+    --aw-table-radius: 10px;
+    --aw-table-inner-radius: calc(var(--aw-table-radius) - 1px);
+    --aw-table-frame: 1px;
+    --aw-table-edge-radius: 0px;
+    --aw-table-line: color-mix(in srgb, var(--ds-border) 62%, transparent);
+    --aw-table-cell-line: 1px;
+    --aw-table-bottom-reach: calc(var(--aw-table-frame) + var(--aw-table-cell-line));
   }
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view):not(.academia, .academia *) table th {background: var(--aw-glass-table-head);color: var(--ds-heading);font-weight: 600;}
-  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view):not(.academia, .academia *) table :is(th,td) {border-bottom: 1px solid var(--ds-border);}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view):not(.academia, .academia *) table :is(th,td) {border-bottom: 1px solid var(--aw-table-line);}
+  /* These only take effect where the slab above defines the variables, so academia tables are untouched. */
+  :is(.markdown-rendered,.markdown-source-view) table > thead {--aw-table-line: var(--ds-border);}
+  /* Header labels never break: Chinese can break between any two characters, so a column beside a long
+     one was squeezed to a single character ("阶/段"). Obsidian reads this variable in both views. */
+  :is(.markdown-rendered,.markdown-source-view) table > thead {--table-white-space: nowrap;}
+  :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:last-child {--aw-table-line: transparent;}
+  :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :first-child {border-start-start-radius: var(--aw-table-inner-radius, 0px);}
+  :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :last-child {border-start-end-radius: var(--aw-table-inner-radius, 0px);}
+  :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :first-child {border-end-start-radius: var(--aw-table-inner-radius, 0px);}
+  :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :last-child {border-end-end-radius: var(--aw-table-inner-radius, 0px);}
+  /* Live Preview selection outline: where it meets the table's own edge it lies exactly on the frame
+     (flush on all four sides, the frame's 10px curve at the corners) instead of core's fixed reach,
+     which overshot the 1px frame. Inside the table core's insets stay. */
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):first-child.is-selected.start::after {inset-inline-start: calc(-1 * var(--aw-table-frame, var(--table-selection-border-width)));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):last-child.is-selected.end::after {inset-inline-end: calc(-1 * var(--aw-table-frame, var(--table-selection-border-width)));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > thead > tr:first-child > :is(th,td).is-selected.top::after {top: calc(-1 * var(--aw-table-frame, var(--table-selection-border-width)));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > tbody:last-child > tr:last-child > :is(th,td).is-selected.bottom::after {bottom: calc(-1 * var(--aw-table-bottom-reach, var(--table-selection-border-width)));}
+  /* A selection corner that lies along the frame (but not on the table's own corner) is square, so the
+     outline runs straight into the frame line instead of leaving a small notch. */
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):first-child.is-selected.start.top::after,body .markdown-source-view.mod-cm6 .cm-table-widget table > thead > tr:first-child > :is(th,td).is-selected.top.start::after {border-start-start-radius: var(--aw-table-edge-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):last-child.is-selected.end.top::after,body .markdown-source-view.mod-cm6 .cm-table-widget table > thead > tr:first-child > :is(th,td).is-selected.top.end::after {border-start-end-radius: var(--aw-table-edge-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):first-child.is-selected.start.bottom::after,body .markdown-source-view.mod-cm6 .cm-table-widget table > tbody:last-child > tr:last-child > :is(th,td).is-selected.bottom.start::after {border-end-start-radius: var(--aw-table-edge-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget tr > :is(th,td):last-child.is-selected.end.bottom::after,body .markdown-source-view.mod-cm6 .cm-table-widget table > tbody:last-child > tr:last-child > :is(th,td).is-selected.bottom.end::after {border-end-end-radius: var(--aw-table-edge-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > thead > tr:first-child > th:first-child.is-selected.top.start::after {border-start-start-radius: var(--aw-table-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > thead > tr:first-child > th:last-child.is-selected.top.end::after {border-start-end-radius: var(--aw-table-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > tbody:last-child > tr:last-child > td:first-child.is-selected.bottom.start::after {border-end-start-radius: var(--aw-table-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget table > tbody:last-child > tr:last-child > td:last-child.is-selected.bottom.end::after {border-end-end-radius: var(--aw-table-radius, var(--table-selection-border-radius));}
+  body .markdown-source-view.mod-cm6 .cm-table-widget.is-selected table::after {border-radius: var(--aw-table-radius, 0px);}
+  /* Cells draw their own 1px bottom rule, so each selected cell's overlay also covers it; otherwise the
+     outline breaks for a pixel at every row boundary. Obsidian's .bottom cells already reach further. */
+  body .markdown-source-view.mod-cm6 .cm-table-widget :is(th,td).is-selected:not(.bottom)::after {bottom: calc(-1 * var(--aw-table-cell-line, 0px));}
+  /* A captioned table ([!table]) shrinks with its table and is centred like a figure, so the caption
+     stays over the table it names. Screen only: print keeps its own full-width contract. */
+  :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"]:not(.wideTable *) {width: fit-content;max-width: 100%;margin-inline: auto;align-items: center;}
   /* experiment keeps its compact cells on the slab too. */
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view).experiment:not(.academia) table {--aw-cell-pad: 8px 12px;}
 
