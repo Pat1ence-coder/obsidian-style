@@ -23,19 +23,22 @@ class VaultAnnotationIndex{
     }
   }
   async update(file,source){
-    if(!file?.path)return;
-    const rev=(this.revisions.get(file.path)||0)+1;
-    this.revisions.set(file.path,rev);
+    const path=file?.path;
+    if(!path)return;
+    const rev=(this.revisions.get(path)||0)+1;
+    this.revisions.set(path,rev);
     let raw;
     try{raw=source!==undefined?source:await this.readFile(file);}
     catch(error){
-      if(this.revisions.get(file.path)===rev)this.remove(file.path);
+      if(this.revisions.get(path)===rev)this.remove(path);
       throw error;
     }
-    if(this.revisions.get(file.path)!==rev)return;
+    if(this.revisions.get(path)!==rev)return;
+    const livePath=file.path||path;
+    if(livePath!==path)return;
     const items=collectNoteAnnotations(raw);
-    if(items.length)this.files.set(file.path,{file:{path:file.path,basename:file.basename||file.path.split('/').pop().replace(/\.md$/i,'')},items});
-    else this.files.delete(file.path);
+    if(items.length)this.files.set(path,{file:{path,basename:file.basename||path.split('/').pop().replace(/\.md$/i,'')},items});
+    else this.files.delete(path);
   }
   remove(path){
     this.revisions.set(path,(this.revisions.get(path)||0)+1);
@@ -165,21 +168,25 @@ class AnnotationCenterView extends ItemView{
     this.vaultLoading=loading;
     if(this.scope==='vault')this.renderList();
   }
-  setActive(filePath,docFrom){
-    if(this.active&&this.active.filePath===filePath&&this.active.docFrom===docFrom)return;
-    this.active=filePath!=null&&Number.isInteger(docFrom)?{filePath,docFrom}:null;
-    this.applyActive();
+  setActive(filePath,ref){
+    const isObj=ref&&typeof ref==='object';
+    const docFrom=isObj?(Number.isInteger(ref.docFrom)?ref.docFrom:null):(Number.isInteger(ref)?ref:null);
+    const pos=isObj&&Number.isInteger(ref.lineIndex)&&Number.isInteger(ref.markFrom)?`${ref.lineIndex}:${ref.markFrom}`:null;
+    const next=filePath!=null&&(pos!==null||docFrom!==null)?{filePath,docFrom,pos}:null;
+    if((!this.active&&!next)||(this.active&&next&&this.active.filePath===next.filePath&&this.active.pos===next.pos&&this.active.docFrom===next.docFrom))return;
+    this.active=next;
+    this.applyActive(true);
   }
-  applyActive(){
+  applyActive(scroll=false){
     if(!this.listEl)return;
     let activeEl=null;
     for(const el of this.listEl.querySelectorAll('.aw-ac-item')){
-      const hit=Boolean(this.active&&el.dataset.file===this.active.filePath&&Number(el.dataset.from)===this.active.docFrom);
+      const hit=Boolean(this.active&&el.dataset.file===this.active.filePath&&(this.active.pos?el.dataset.pos===this.active.pos:Number(el.dataset.from)===this.active.docFrom));
       el.classList.toggle('is-active',hit);
       if(hit){activeEl=el;el.setAttribute('aria-current','true');}
       else el.removeAttribute('aria-current');
     }
-    if(activeEl&&typeof activeEl.scrollIntoView==='function')activeEl.scrollIntoView({block:'nearest'});
+    if(scroll&&activeEl&&!this.listEl.matches?.(':hover')&&typeof activeEl.scrollIntoView==='function')activeEl.scrollIntoView({block:'nearest'});
   }
   visibleEntries(){
     const base=this.scope==='vault'
@@ -227,7 +234,7 @@ class AnnotationCenterView extends ItemView{
       for(const entry of shown)this.renderItem(this.listEl,entry);
     }
     this.listEl.scrollTop=preserveScroll;
-    this.applyActive();
+    this.applyActive(false);
   }
   renderItem(parent,entry){
     const {file,item}=entry;
@@ -235,6 +242,7 @@ class AnnotationCenterView extends ItemView{
     if(item.color==='custom'&&item.custom)card.style.setProperty('--aw-annot-color',item.custom);
     card.dataset.file=file?.path||'';
     card.dataset.from=String(item.docFrom);
+    card.dataset.pos=`${item.lineIndex}:${item.markFrom}`;
     card.tabIndex=0;
 
     const top=card.createDiv({cls:'aw-ac-item-top'});

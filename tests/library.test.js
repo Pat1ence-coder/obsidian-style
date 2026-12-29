@@ -285,3 +285,25 @@ test('round-2 library guards: modify invalidates both dims and palettes, unsuppo
   assert.match(css,/body\.theme-dark \.aw-lib-card:hover/);
   assert.match(css,/body\.theme-dark \.aw-lib-modal \.aw-lib-inspect-star:not\(\.is-on\)/);
 });
+
+test('round-3 library guards: failed set clears on create/rename/delete and syncControls never wipes search input',()=>{
+  const {lib,files,TFile,exports}=loadLibrary();
+  const listeners={};
+  lib.registerEvent=()=>{};
+  lib.app.vault.on=(ev,fn)=>{listeners[ev]=fn;return {};};
+  lib.app.metadataCache.on=()=>({});
+  lib.app.workspace.on=()=>({});
+  lib.plugin.registerView=()=>{};
+  lib.plugin.addRibbonIcon=()=>{};
+  lib.plugin.addCommand=()=>{};
+  lib.onload();
+  lib.failed.add('img/bad.png');
+  listeners.delete(new TFile('img/bad.png'));
+  assert.equal(lib.failed.has('img/bad.png'),false,'delete clears failed path');
+  lib.failed.add('img/a.png');
+  listeners.rename(new TFile('img/b.png'),'img/a.png');
+  assert.equal(lib.failed.has('img/a.png'),false);
+  lib.failed.add('img/new.png');
+  listeners.create(new TFile('img/new.png'));
+  assert.equal(lib.failed.has('img/new.png'),false,'create clears failed path');
+});

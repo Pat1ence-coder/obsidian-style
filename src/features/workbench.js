@@ -8,6 +8,7 @@ const NAME='写作工作台';
 // Probed once: getIcon builds a throwaway SVG and Obsidian asks for the view icon often.
 let probedIcon=null;
 const viewIcon=()=>probedIcon??=(typeof getIcon==='function'&&!getIcon('notebook-pen')?'pencil':'notebook-pen');
+let trendLabelSeq=0;
 const WEEKS=53;
 const number=n=>new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(n);
 const hours=minutes=>number(Math.round(minutes/6)/10);
@@ -252,8 +253,11 @@ class WorkbenchView extends ItemView{
     const max=Dash.niceMax(Math.max(peak.score,...series.map(d=>d.avg)));
     const x=i=>L+i*step,y=v=>B-v/max*(B-T);
     pill.textContent=peak.score>0?`峰值 ${number(peak.score)} 分`:'暂无活动';
-    const chart=svg(plot,'svg',{class:'aw-trend',viewBox:`0 0 ${W} ${H}`,role:'img',
-      'aria-label':`最近 ${n} 天每日贡献分，峰值 ${number(peak.score)} 分（${peak.date}），今天 ${number(series[n-1].score)} 分`});
+    // Use aria-labelledby -> <desc> instead of aria-label on <svg>: Obsidian's global [aria-label]
+    // tooltip handler calls target.isShown(), which only exists on HTMLElement (not SVGElement).
+    const labelId=`aw-trend-label-${++trendLabelSeq}`;
+    const chart=svg(plot,'svg',{class:'aw-trend',viewBox:`0 0 ${W} ${H}`,role:'img','aria-labelledby':labelId});
+    svg(chart,'desc',{id:labelId},`最近 ${n} 天每日贡献分，峰值 ${number(peak.score)} 分（${peak.date}），今天 ${number(series[n-1].score)} 分`);
     const grid=svg(chart,'g',{class:'aw-trend-grid'});
     for(let k=0;k<=4;k++){const v=max*k/4,yy=y(v);svg(grid,'line',{x1:L,x2:W-R,y1:yy,y2:yy});svg(grid,'text',{x:L-8,y:yy+4,'text-anchor':'end'},number(v));}
     const every=Math.ceil(n/6);
@@ -319,11 +323,20 @@ class WorkbenchView extends ItemView{
     }
     const heatWrap=el(c.body,'div','aw-heat-scroll'),heat=el(heatWrap,'div','aw-heatmap');heat.style.setProperty('--aw-weeks',String(WEEKS));
     const grid=el(heat,'div','aw-grid');grid.setAttribute('role','group');grid.setAttribute('aria-label','活跃日历，方向键移动，回车选择日期');
-    const days=Core.calendarDays(new Date(),WEEKS),today=Core.dayKey();let previousMonth='';
+    const days=Core.calendarDays(new Date(),WEEKS),today=Core.dayKey();let previousMonth='',lastLabelWeek=-2;
     this.heatCells=new Map();this.calendar=days;
     for(let week=0;week<WEEKS;week++){
       const column=el(grid,'div','aw-week'),month=days[week*7].slice(0,7);
-      el(column,'span','aw-month',month!==previousMonth?`${Number(month.slice(5))}月`:'');previousMonth=month;
+      let monthLabel='';
+      if(month!==previousMonth){
+        if(week-lastLabelWeek>=2){monthLabel=`${Number(month.slice(5))}月`;lastLabelWeek=week;}
+        else if(week===1&&grid.firstChild?.firstChild){
+          grid.firstChild.firstChild.textContent='';
+          monthLabel=`${Number(month.slice(5))}月`;lastLabelWeek=week;
+        }
+        previousMonth=month;
+      }
+      el(column,'span','aw-month',monthLabel);
       for(let row=0;row<7;row++){
         const date=days[week*7+row];
         const cell=button(column,'','aw-cell',()=>{

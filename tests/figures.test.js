@@ -149,3 +149,28 @@ test('modal extracts same-line and blank-line-separated images from selection an
   const inside=fixture({content:'> [!figure|center] 图\n> ![[a.png]]',selection:'![[a.png]]',from:{line:1,ch:2},to:{line:1,ch:12}});
   assert.equal(inside.convertSelection(inside.editor),false);
 });
+
+test('round-3 figure modal preserves surrounding prose on mixed selection, rejects nested figure insertion, and avoids double-bang embeds',async()=>{
+  // 1. Mixed prose + image selection inserts after the line instead of deleting user prose.
+  const mixed=fixture({content:'如图：![[a.png]]，收敛很快。',selection:'如图：![[a.png]]，收敛很快。',from:{line:0,ch:0},to:{line:0,ch:19}});
+  assert.equal(mixed.modal.sources.length,0);
+  mixed.modal.addSources([{existing:mixed.existing}]);
+  await mixed.modal.insert();
+  assert.ok(mixed.content.includes('如图：![[a.png]]，收敛很快。'),'prose is preserved intact');
+  assert.match(mixed.content,/> \[!figure\|center\]/);
+
+  // 2. Inserting inside an existing figure callout is rejected cleanly.
+  const nested=fixture({content:'> [!figure|center] 原图\n> ![[a.png]]',selection:'',from:{line:1,ch:4},to:{line:1,ch:4}});
+  nested.modal.addSources([{existing:nested.existing}]);
+  await nested.modal.insert();
+  assert.equal(nested.content,'> [!figure|center] 原图\n> ![[a.png]]');
+  assert.match(nested.notices.at(-1),/插图块内/);
+
+  // 3. generateMarkdownLink already prefixed with '!' never produces '!![[...]]'.
+  const bang=fixture();
+  bang.feature.app.fileManager.generateMarkdownLink=file=>`![[${file.path}]]`;
+  bang.modal.addSources([{existing:bang.existing}]);
+  await bang.modal.insert();
+  assert.doesNotMatch(bang.content,/!!\[\[/);
+  assert.match(bang.content,/!\[\[附件\/old\.png\|640\]\]/);
+});

@@ -5,8 +5,11 @@
 /* The line owns the heading size. Sizing token spans again would compound ems. */
 .markdown-source-view.mod-cm6 .HyperMD-header :is(.cm-header-1,.cm-header-2,.cm-header-3,.cm-header-4,.cm-header-5,.cm-header-6) {font-size:inherit;font-family:inherit;line-height:inherit;font-weight:inherit;}
 .markdown-source-view.mod-cm6 .cm-strong {font-family:inherit;font-weight:var(--bold-weight);}
-.markdown-source-view.mod-cm6 .HyperMD-codeblock {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);}
+.markdown-source-view.mod-cm6 .HyperMD-codeblock,
+.cm-s-obsidian .cm-hmd-indented-code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);}
 .markdown-source-view.mod-cm6 .HyperMD-codeblock :is(.cm-line,.cm-formatting) {font-family:inherit;}
-.cm-s-obsidian span.cm-inline-code {font-family:var(--ds-font-mono);font-size:.875em;}
+.cm-s-obsidian span.cm-inline-code:not(.cm-hmd-indented-code) {font-family:var(--ds-font-mono);font-size:.875em;}
+.cm-s-obsidian span.cm-inline-code span.cm-inline-code,
+.cm-s-obsidian .HyperMD-table-row span.cm-inline-code {font-size:inherit;}
 /* Quote line padding/indentation is managed by CM6, including nested quotes. */
 .markdown-source-view.mod-cm6 .HyperMD-quote {color:var(--blockquote-color);}

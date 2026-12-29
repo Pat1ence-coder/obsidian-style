@@ -194,6 +194,11 @@ test('reading position memory loads safely, caps at 200 entries, clears near end
   assert.equal(d.reading['n/0.md'],undefined);assert.ok(d.reading['n/204.md']);
   C.renamePath(d,'n/204.md','moved/204.md');
   assert.ok(d.reading['moved/204.md']);assert.equal(d.reading['n/204.md'],undefined);
+  // No-op same-path rename must never delete day.files or break loadState consistency.
+  C.recordChange(d,'keep.md',0,120,day);
+  C.renamePath(d,'keep.md','keep.md');
+  assert.equal(d.days[day].files['keep.md'],120);
+  assert.doesNotThrow(()=>C.loadState(JSON.parse(JSON.stringify(d)),new Date(2026,9,12,12)));
 });
 
 test('dailyGoal and statusBar settings validate, and same-day empty new notes retract on delete',()=>{

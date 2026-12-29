@@ -32,7 +32,9 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-bento .aw-card {display: flex;flex-direction: column;}
 .aw-view .aw-bento .aw-day-slot > .aw-card {flex: 1;}
 .aw-view .aw-bento .aw-card > .aw-panel {flex: 1;padding: 18px 20px;}
-.aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(auto-fit,minmax(96px,1fr));}
+.aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(5,minmax(0,1fr));}
+.aw-view .aw-bento .aw-card-day .aw-stat {padding: 2px 10px;}
+.aw-view .aw-bento .aw-card-day .aw-stat:first-child {padding-inline-start: 2px;}
 
 /* KPI: white card, a vivid blob of the metric colour bleeding in from one corner. */
 .aw-view .aw-kpi {
@@ -131,11 +133,12 @@ body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow::after {background: none
 body.theme-dark:not(.theme-light) .aw-view :is(.aw-kpi-icon,.aw-kpi .aw-badge) {background: rgba(255,255,255,.08);}
 body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var(--ds-bg);}
 
+@container aw (max-width:1160px) {
+  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(3,minmax(0,1fr));}
+  .aw-view .aw-bento .aw-card-day .aw-stat:nth-child(3n+1) {border-inline-start: 0;padding-inline-start: 2px;}
+}
 @container aw (max-width:960px) {
   .aw-view .aw-bento > :is(.aw-card-today,.aw-card-trend,.aw-day-slot,.aw-card-months) {grid-column: span 12;}
-}
-@container aw (max-width:860px) {
-  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(3,minmax(0,1fr));}
 }
 @container aw (max-width:640px) {
   .aw-view .aw-bento {gap: 14px;}
@@ -143,6 +146,8 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 }
 @container aw (max-width:600px) {
   .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(2,minmax(0,1fr));}
+  .aw-view .aw-bento .aw-card-day .aw-stat:nth-child(3n+1) {border-inline-start: 1px solid var(--ds-glass-line);padding-inline-start: 14px;}
+  .aw-view .aw-bento .aw-card-day .aw-stat:nth-child(2n+1) {border-inline-start: 0;padding-inline-start: 2px;}
 }
 
 @media (forced-colors:active) {
@@ -150,6 +155,6 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
   .aw-view .aw-kpi-glow {display: none;}
 }
 @media print {
-  .aw-view .aw-kpi-glow,.aw-view .aw-tip {display: none;}
+  .aw-view .aw-kpi-glow,.aw-view .aw-tip,.aw-view .aw-tip.is-shown {display: none !important;}
   body:is(.theme-light,.theme-dark) .aw-view :is(.aw-card,.aw-panel,.aw-kpi,.aw-tabs) {box-shadow: none;background: #fff;}
 }

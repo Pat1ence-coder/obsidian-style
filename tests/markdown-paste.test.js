@@ -25,6 +25,9 @@ test('paste: source text from a code editor, or text holding a Markdown table, i
   assert.equal(sourceText('',TABLE.join('\n')),null,'no HTML: Obsidian pastes the plain text anyway');
   assert.equal(sourceText(vscodeHTML(['x']),''),null);
   assert.equal(sourceText('<p>a</p>','| 只有竖线 | 没有分隔行 |'),null,'pipes alone do not make a table');
+  assert.equal(sourceText('<h2>Home | Guide</h2>','Home | Guide\n---'),null,'Setext heading with pipe is not a Markdown table');
+  assert.equal(sourceText('<p>t</p>','| id | ok |\n| -- | -- |\n| 1 | yes |'),'| id | ok |\n| -- | -- |\n| 1 | yes |','1-2 hyphen GFM tables are preserved');
+  assert.equal(sourceText('<p>t</p>','| a | b |\n| - | :-: |\n| 1 | 2 |'),'| a | b |\n| - | :-: |\n| 1 | 2 |','single-hyphen GFM delimiter row is preserved');
   // Windows: Chromium keeps the CF_HTML wrapper around the fragment.
   const windows='<html>\r\n<body>\r\n<!--StartFragment-->'+vscodeHTML(['# 标题'])+'<!--EndFragment-->\r\n</body>\r\n</html>';
   assert.equal(sourceText(windows,'# 标题'),'# 标题','VS Code on Windows');

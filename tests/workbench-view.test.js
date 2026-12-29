@@ -204,7 +204,10 @@ test('the board is a bento grid with KPI, today, trend and monthly modules; no s
   assert.equal(f.content.querySelector('.aw-card-today').querySelector('.aw-badge').textContent,'12.9 分');
   assert.equal(f.content.querySelectorAll('.aw-progress').length,2);
   const svg=f.content.querySelector('.aw-trend-plot').querySelector('svg');
-  assert.match(svg.getAttribute('aria-label'),/最近 90 天每日贡献分，峰值 12\.9 分/);
+  assert.equal(svg.getAttribute('aria-label'),null,'no aria-label on <svg> so Obsidian tooltip handler never calls SVGElement.isShown');
+  const desc=svg.querySelector('desc');
+  assert.ok(desc&&svg.getAttribute('aria-labelledby')===desc.getAttribute('id'));
+  assert.match(desc.textContent,/最近 90 天每日贡献分，峰值 12\.9 分/);
   assert.equal(f.content.querySelectorAll('.aw-trend-hit').length,0,'hit groups carry classes as attributes');
   assert.equal(svg.querySelectorAll('rect').length,91,'90 hover areas plus one column for the single active day');
   const bars=f.content.querySelectorAll('.aw-bar-col');assert.equal(bars.length,6);
@@ -218,7 +221,7 @@ test('bento modules redraw in place when today changes; other views stack full-w
   f.view.refresh();
   assert.equal(f.content.querySelector('.aw-card-today'),today,'no full render');
   assert.equal(today.querySelector('.aw-badge').textContent,'20 分');assert.equal(kpi.textContent,'2,000');
-  assert.match(f.content.querySelector('.aw-trend-plot').querySelector('svg').getAttribute('aria-label'),/今天 20 分/);
+  assert.match(f.content.querySelector('.aw-trend-plot').querySelector('svg').querySelector('desc').textContent,/今天 20 分/);
   f.view.tab='recent';f.view.render();
   assert.ok(f.content.querySelector('.aw-stack'));assert.equal(f.content.querySelectorAll('.aw-kpi').length,0);
 });
@@ -316,7 +319,7 @@ test('tables look the same in Live Preview and reading view: academia is exclude
   // Tables take their content width in both views; only wideTable spans the line without squeezing the add-column button.
   assert.match(css,/:is\(\.markdown-rendered,\.markdown-source-view\) table \{\n  width:auto;max-width:100%;/);
   assert.match(css,/body \.markdown-source-view\.mod-cm6\.wideTable \.cm-table-widget \.table-wrapper \{min-width:100%;width:fit-content;\}/);
-  assert.match(css,/\.markdown-rendered :is\(\.table-wrapper,\.el-table\) \{max-width:100%;overflow-x:auto;scrollbar-width:thin;\}/);
+  assert.match(css,/\.markdown-rendered:not\(\.cm-table-widget\) :is\(\.table-wrapper,\.el-table\) \{max-width:100%;overflow-x:auto;scrollbar-width:thin;\}/);
   assert.match(css,/\.callout\[data-callout="table"\] > \.callout-content \{width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;\}/);
   assert.match(css,/--table-row-alt-background-hover: var\(--table-row-background-hover\);/);
   assert.match(css,/\.academia table thead tr \{border:0;background:transparent;\}/);
@@ -364,21 +367,34 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/table > thead > tr \{background-color: transparent;\}/);
   // 3. Reading View keeps Obsidian native list indentation (no 1.6em override).
   assert.doesNotMatch(snippet,/\.markdown-rendered :is\(ul,ol\) \{padding-inline-start: 1\.6em;\}/);
-  // 4. Inline code scales proportionally (.875em) in headings and unifies Live Preview backticks.
+  // 4. Inline code scales proportionally (.875em) in headings and unifies Live Preview backticks without tainting indented code blocks or compounding nested spans.
   assert.match(snippet,/\.markdown-rendered :not\(pre\) > code \{[^}]*font-size:\.875em;/);
-  assert.match(snippet,/\.cm-s-obsidian span\.cm-inline-code \{font-family:var\(--ds-font-mono\);font-size:\.875em;\}/);
-  assert.match(snippet,/\.cm-line:not\(\.HyperMD-codeblock\) \.cm-inline-code\.cm-formatting/);
-  // 5. Stacked tab headers match Obsidian 1.15.1 specificity; Settings modal divider beats core; RTL logical properties.
-  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header \{background: var\(--ds-shell\);box-shadow: none;border-inline-end: 1px solid var\(--ds-border\);\}/);
+  assert.match(snippet,/\.cm-s-obsidian span\.cm-inline-code:not\(\.cm-hmd-indented-code\) \{font-family:var\(--ds-font-mono\);font-size:\.875em;\}/);
+  assert.match(snippet,/\.cm-line:not\(\.HyperMD-codeblock\) \.cm-inline-code\.cm-formatting:not\(\.cm-hmd-indented-code\)/);
+  assert.match(snippet,/\.cm-s-obsidian \.HyperMD-table-row span\.cm-inline-code \{font-size:inherit;\}/);
+  // 5. Stacked tab headers match Obsidian 1.15.1 specificity with vertical-lr physical border-right; Settings modal divider beats core; RTL logical properties.
+  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header \{background: var\(--ds-shell\);box-shadow: none;border-right: 1px solid var\(--ds-border\);\}/);
   assert.match(snippet,/\.modal\.mod-settings \.vertical-tab-header,\s*\.vertical-tab-header \{background: var\(--ds-shell\);border-inline-end: 1px solid var\(--ds-border\);\}/);
   assert.match(snippet,/body\.mod-rtl:is\(\.theme-light,\.theme-dark\) \{--nav-item-padding: 6px 22px 6px 12px;\}/);
   assert.match(snippet,/\.search-input-container \{--input-height: 34px;\}/);
   assert.match(snippet,/--interactive-hover: color-mix\(in srgb, var\(--ds-heading\) 6%, var\(--ds-paper\)\);/);
+  assert.match(snippet,/--file-header-background-focused: transparent;/);
+  assert.match(snippet,/--tab-inner-background-hover: transparent;/);
+  assert.match(snippet,/--text-on-accent: #fff;/);
   // 6. Translucent window rules stay inside @media screen and never double-tint .titlebar.
   const wg=fs.readFileSync(path.join(root,'src/styles/window-glass.css'),'utf8');
   assert.doesNotMatch(wg,/\.workspace-ribbon,\.titlebar/);
   assert.match(wg,/\.workspace-tab-container \.workspace-tab-header\.is-active \{\s*background: var\(--ds-paper\) !important;\s*box-shadow: none !important;/);
-  // 7. Workbench bento day stats align with 3-col / 2-col divider breakpoints.
-  assert.match(plugin,/@container aw \(max-width:860px\) \{\s*\.aw-view \.aw-bento \.aw-card-day \.aw-stats \{grid-template-columns: repeat\(3,minmax\(0,1fr\)\);\}/);
+  // 7. Workbench bento day stats align cleanly across 1160px (3 cols) & 600px (2 cols), disabled chips never animate, selected cells keep ring on hover, print hides active tooltips.
+  assert.match(plugin,/@container aw \(max-width:1160px\) \{\s*\.aw-view \.aw-bento \.aw-card-day \.aw-stats \{grid-template-columns: repeat\(3,minmax\(0,1fr\)\);\}/);
   assert.match(plugin,/@container aw \(max-width:600px\) \{\s*\.aw-view \.aw-bento \.aw-card-day \.aw-stats \{grid-template-columns: repeat\(2,minmax\(0,1fr\)\);\}/);
+  assert.match(plugin,/:not\(\[aria-pressed="true"\]\):not\(:disabled\):hover/);
+  assert.match(plugin,/button\.aw-cell:hover:not\(:disabled\):not\(\[aria-pressed="true"\]\)/);
+  assert.match(plugin,/\.aw-view \.aw-tip\.is-shown \{display: none !important;\}/);
+  // 8. Round-3 callout blend-mode reset, diagram rows narrow wrap, summary modal wrap, Lightbox block ellipsis & reduced-motion override.
+  assert.match(snippet,/\.callout:not\(\[data-callout="figure"\],\[data-callout="table"\]\) \{[^}]*mix-blend-mode: normal;/);
+  assert.match(snippet,/\.callout\[data-callout="diagram"\]\[data-callout-metadata="rows"\] > \.callout-content > ul > li \{flex-wrap: wrap;/);
+  assert.match(plugin,/\.aw-annot-modal button\.aw-annot-summary-item \{[^}]*white-space: normal;/);
+  assert.match(plugin,/\.aw-lib-modal button\.aw-lib-inspect-folder,\s*\.aw-lib-modal button\.aw-lib-inspect-ref \{\s*display: block;/);
+  assert.match(plugin,/@media \(prefers-reduced-motion:reduce\) \{\s*\.aw-ruler,[\s\S]*?transition: none !important;/);
 });

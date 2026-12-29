@@ -7,8 +7,8 @@ const {Component}=require('obsidian');
 // apart into rows separated by blank lines. When the clipboard is clearly source text, the
 // plain text is pasted as it is instead.
 
-// A Markdown table: a row with a pipe, then the delimiter row (| --- | :-: | ...).
-const TABLE=/^[ \t]*\|?[^\n]*\|[^\n]*\r?\n[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/m;
+// A Markdown table: a row with a pipe, then a GFM delimiter row containing at least one pipe (| - | - |, - | -, | --- |).
+const TABLE=/^[ \t]*\|?[^\n]*\|[^\n]*\r?\n[ \t]*(?:\|[ \t]*:?-+:?[ \t]*\||\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?)[ \t]*$/m;
 // Code editors (VS Code and its kin) wrap the copy in one <div> styled white-space: pre. Only
 // that outer element counts: rich text from documents and web pages often carries pre-wrap or
 // pre-line on inner spans (Google Docs does on every one), and keeps Obsidian's conversion.

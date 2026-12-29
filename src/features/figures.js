@@ -17,11 +17,20 @@ class ImagePicker extends FuzzySuggestModal {
 class FigureModal extends Modal {
   constructor(feature,editor,ctx){
     super(feature.app);this.feature=feature;this.editor=editor;this.ctx=ctx;this.source=ctx.file;
-    this.snapshot=editor.getValue();this.from=editor.getCursor('from');this.to=editor.getCursor('to');
-    const selected=imagesIn(editor.getSelection());
-    this.sources=selected.map(item=>({reference:item.text}));
-    this.layout=selected.length>1?'grid-2':'single';
-    this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+    this.snapshot=editor.getValue();
+    const curFrom=editor.getCursor('from'),curTo=editor.getCursor('to'),rawSel=editor.getSelection();
+    const selected=onlyImages(rawSel);
+    if(selected){
+      this.from=curFrom;this.to=curTo;
+      this.sources=selected.map(item=>({reference:item.text}));
+      this.layout=selected.length>1?'grid-2':'single';
+      this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+    }else{
+      // Mixed prose or non-image selection: insert after the selection line instead of deleting user prose.
+      const insertPos=rawSel?{line:curTo.line,ch:editor.getLine(curTo.line).length}:curTo;
+      this.from=insertPos;this.to=insertPos;
+      this.sources=[];this.layout='single';this.width='640';
+    }
     this.align='center';this.caption='';
     this.closed=false;this.busy=false;feature.modals.add(this);
   }
@@ -104,6 +113,8 @@ class FigureModal extends Modal {
       if(sources.some(source=>!source.reference&&!source.existing&&!source.local))throw Error('请为每个位置选择图片，或移除空位置。');
       figureMarkdown(sources.map(()=> '![[validation.png]]'),this.caption,this.width,mode);
       if(!this.unchanged())throw Error('原笔记已变化，请关闭窗口并重新插入，避免覆盖内容。');
+      const lines=this.snapshot.split(/\r?\n/);
+      if(findBlock(lines,this.from.line)||findBlock(lines,this.to.line))throw Error('光标位于已有插图块内，请移出插图块后再插入。');
       this.busy=true;this.insertButton.setDisabled(true);
       const references=[];
       for(const source of sources){
@@ -119,7 +130,8 @@ class FigureModal extends Modal {
         let reference=source.reference;
         if(source.existing){
           if(this.app.vault.getAbstractFileByPath(source.existing.path)!==source.existing)throw Error('图片已被移除，请重新选择。');
-          reference='!'+this.app.fileManager.generateMarkdownLink(source.existing,this.source.path);
+          const link=this.app.fileManager.generateMarkdownLink(source.existing,this.source.path);
+          reference=link.startsWith('!')?link:'!'+link;
         }
         references.push(reference);
       }
@@ -157,7 +169,12 @@ class Figures extends Component {
   onload(){
     this.plugin.addCommand({id:'insert-figure',name:'插入排版图片',editorCheckCallback:(checking,editor,ctx)=>{
       if(!(ctx.file instanceof TFile)||ctx.file.extension!=='md')return false;
-      if(!checking)new FigureModal(this,editor,ctx).open();return true;
+      if(!checking){
+        const lines=editor.getValue().split(/\r?\n/),from=editor.getCursor('from'),to=editor.getCursor('to');
+        if(findBlock(lines,from.line)||findBlock(lines,to.line)){new Notice('光标位于已有插图块内，请移出插图块后再插入。');return true;}
+        new FigureModal(this,editor,ctx).open();
+      }
+      return true;
     }});
     this.registerEvent(this.app.workspace.on('editor-menu',(menu,editor)=>this.menu(menu,editor)));
   }

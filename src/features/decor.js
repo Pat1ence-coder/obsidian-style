@@ -5,17 +5,18 @@ const IMAGE=/^(png|jpe?g|gif|webp|avif|svg)$/i;
 // An optional decoration image from the vault, floating in the window's lower-right corner
 // (it never takes clicks and is not printed).
 class Decor extends Component{
-  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.el=null;}
+  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.el=null;this.stopped=false;}
   onload(){
-    this.app.workspace.onLayoutReady(()=>this.refresh());
+    this.app.workspace.onLayoutReady(()=>{if(!this.stopped)this.refresh();});
     this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
       if(oldPath!==this.plugin.data.settings.decorImage)return;
       this.plugin.data.settings.decorImage=file.path;this.plugin.changed();this.refresh();
     }));
     this.registerEvent(this.app.vault.on('create',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh();}));
+    this.registerEvent(this.app.vault.on('modify',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh();}));
     this.registerEvent(this.app.vault.on('delete',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh(file);}));
   }
-  onunload(){this.el?.remove();this.el=null;}
+  onunload(){this.stopped=true;this.el?.remove();this.el=null;}
   file(){
     const file=this.app.vault.getAbstractFileByPath(this.plugin.data.settings.decorImage||'');
     return file instanceof TFile&&IMAGE.test(file.extension)?file:null;

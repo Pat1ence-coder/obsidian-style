@@ -10,6 +10,7 @@
   border: 1px solid var(--ds-border);
   border-radius: 16px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
+  mix-blend-mode: normal;
   background-color: rgba(255,255,255,.32);
   background-image: linear-gradient(rgba(var(--ds-tone-accent),.075) 1px, transparent 1px), linear-gradient(90deg, rgba(var(--ds-tone-accent),.075) 1px, transparent 1px);
   background-size: 18px 18px;
@@ -56,10 +57,16 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {display: flex;align-items: center;gap: 18px;flex: none;max-width: none;padding: 12px 18px;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {margin: 0;flex-shrink: 0;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li strong {display: inline;min-width: 7em;margin: 0;font-family: var(--ds-font-mono);font-size: 13px;letter-spacing: .08em;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li code {display: inline;margin: 0 0 0 auto;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li code {display: inline;margin: 0;margin-inline-start: auto;flex-shrink: 0;white-space: nowrap;}
+@container (max-width: 440px) {
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {flex-wrap: wrap;align-items: baseline;gap: 6px 12px;padding: 12px 14px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li strong {min-width: 0;}
+}
 .callout[data-callout="diagram"] > .callout-content > p {margin: 14px 0 0;text-align: center;font-size: 11px;color: var(--ds-faint);}
 @media print {
   .callout[data-callout="diagram"] {break-inside: avoid;page-break-inside: avoid;}
-  .markdown-rendered .callout[data-callout="diagram"] {background-color: transparent;border-color: #bbb;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"],
+  .markdown-rendered .callout[data-callout="diagram"] {background-color: transparent;box-shadow: none;mix-blend-mode: normal;border-color: #bbb;}
+  body:is(.theme-light,.theme-dark) .callout[data-callout="diagram"] > .callout-content > ul > li,
   .callout[data-callout="diagram"] > .callout-content > ul > li {box-shadow: none;border-color: #bbb;}
 }

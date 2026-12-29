@@ -70,10 +70,10 @@ function syncPressed(figure) {
 // slot it would land in; dragging a single image outlines the left / centre / right
 // positions. Every change is written back to the note's Markdown, so print follows.
 class FigureTools extends Component {
-  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;}
+  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;this.stopped=false;}
   onload(){
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
-    const attachAll=()=>this.app.workspace.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
+    const attachAll=()=>{if(!this.stopped)this.app.workspace.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));};
     attachAll();
     this.app.workspace.onLayoutReady?.(attachAll);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
@@ -84,6 +84,7 @@ class FigureTools extends Component {
     this.plugin.registerMarkdownPostProcessor((el,ctx)=>this.process(el,ctx));
   }
   onunload(){
+    this.stopped=true;
     this.endGesture();
     for(const doc of this.documents.keys()){
       doc.querySelectorAll?.('.aw-figure-bar,.aw-figure-grip,.aw-figure-resize,.aw-figure-outline,.aw-figure-ghost')?.forEach(el=>el.remove());

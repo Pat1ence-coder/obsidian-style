@@ -38,11 +38,11 @@
   transition:background-color var(--aw-motion),border-color var(--aw-motion),box-shadow var(--aw-motion),color var(--aw-motion),transform var(--aw-motion);
 }
 @media (hover:hover) {
-  .aw-view :is(.aw-chip,.aw-tab):not(.aw-chip-static):not([aria-pressed="true"]):hover {color:var(--ds-accent);transform:translateY(-1px);}
+  .aw-view :is(.aw-chip,.aw-tab):not(.aw-chip-static):not([aria-pressed="true"]):not(:disabled):hover {color:var(--ds-accent);transform:translateY(-1px);}
   .aw-view .aw-segment-item:not([aria-pressed="true"]):hover {color:var(--ds-text);background:var(--ds-surface-hover);}
   .aw-view :is(.aw-file-row,.aw-day-row):hover:not(:disabled) {background-color:rgba(var(--aw-hue),.06);}
 }
-.aw-view :is(.aw-chip,.aw-tab):active:not(.aw-chip-static) {transform:translateY(1px);}
+.aw-view :is(.aw-chip,.aw-tab):active:not(.aw-chip-static):not(:disabled) {transform:translateY(1px);}
 .aw-view button:focus-visible,.aw-view summary:focus-visible {outline:2px solid var(--ds-accent);outline-offset:2px;}
 @media (prefers-reduced-motion:reduce) {
   .aw-view :is(.aw-chip,.aw-tab,.aw-segment-item,.aw-file-row,.aw-day-row,.aw-cell) {transition:none;transform:none !important;}

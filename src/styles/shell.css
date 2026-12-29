@@ -25,7 +25,7 @@ body:is(.theme-light,.theme-dark) {
   --interactive-hover: color-mix(in srgb, var(--ds-heading) 6%, var(--ds-paper));
   --interactive-accent: var(--ds-accent);
   --interactive-accent-hover: var(--ds-accent-hover);
-  --text-on-accent: var(--ds-on-accent);
+  --text-on-accent: #fff;
   --radius-s: var(--ds-radius-control);
   --radius-m: var(--ds-radius-content);
   --radius-l: var(--ds-radius-card);
@@ -40,9 +40,12 @@ body:is(.theme-light,.theme-dark) {
 body:is(.theme-light,.theme-dark) {
   --titlebar-background: transparent;
   --titlebar-background-focused: transparent;
+  --file-header-background: transparent;
+  --file-header-background-focused: transparent;
   --ribbon-background: transparent;
   --ribbon-background-collapsed: transparent;
   --tab-container-background: transparent;
+  --tab-inner-background-hover: transparent;
   --tab-background-active: var(--ds-surface-hover);
   --tab-text-color: var(--ds-muted);
   --tab-text-color-focused: var(--ds-muted);
@@ -127,16 +130,17 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace-tab-header-container {border-bottom: 0;}
 /* Note tabs: lightweight flat lens chips centred in the header row, never heavy white blocks. */
 .workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container-inner {margin-block: 0;padding-block: 0;align-items: center;}
-.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header {align-self: center;height: calc(var(--header-height, 40px) - 12px);border-radius: 8px;box-shadow: none;}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header {align-self: center;height: calc(var(--header-height, 40px) - 12px);padding: 0;border-radius: 8px;box-shadow: none;}
 .workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);}
 .workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active::before,
 .workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active::after {display: none;}
 .workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active,
 .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: inset 0 0 0 1px var(--ds-border);}
 .workspace-tab-header.is-active .workspace-tab-header-inner-title {font-weight: 550;}
-/* Stacked tabs: preserve full vertical spines and opaque leaves so scrolled panes never bleed through. */
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-inline-start: 1px solid var(--ds-border);}
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {background: var(--ds-shell);box-shadow: none;border-inline-end: 1px solid var(--ds-border);}
+/* Stacked tabs: preserve full vertical spines and opaque leaves so scrolled panes never bleed through.
+   Stacked tab headers use writing-mode: vertical-lr, so the inter-spine divider is physical border-right. */
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-left: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {background: var(--ds-shell);box-shadow: none;border-right: 1px solid var(--ds-border);}
 .workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-header {padding: 8px 12px;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title,

@@ -26,12 +26,14 @@
     box-shadow: none;
     border-radius: 4px;
   }
-  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code {
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code:not(.cm-hmd-indented-code) {
     color: rgb(var(--aw-warm));
     background: rgba(var(--aw-warm),.09);
-    box-shadow: none;
   }
-  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code.cm-formatting {
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code .cm-inline-code {
+    background: transparent;
+  }
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code.cm-formatting:not(.cm-hmd-indented-code) {
     color: rgba(var(--aw-warm),.55);
   }
   body:is(.theme-light,.theme-dark) .markdown-rendered mark {padding: .05em .22em;border-radius: 3px;}

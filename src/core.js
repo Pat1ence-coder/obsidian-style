@@ -278,13 +278,14 @@ function percentile(value, sorted) {
   return Math.round(rankOf(value,sorted)*100);
 }
 function renamePath(data, oldPath, newPath) {
+  if (!oldPath || !newPath || oldPath === newPath) return;
   const renamed = path => path === oldPath ? newPath : path.startsWith(oldPath+'/') ? newPath+path.slice(oldPath.length) : null;
   for (const [path,r] of Object.entries(data.records)) {
-    const next = renamed(path); if (!next) continue;
+    const next = renamed(path); if (!next || next === path) continue;
     data.records[next] = r; delete data.records[path];
   }
   for (const day of Object.values(data.days)) for (const [path,n] of Object.entries(day.files)) {
-    const next = renamed(path); if (!next) continue;
+    const next = renamed(path); if (!next || next === path) continue;
     day.files[next] = (own(day.files,next) ? day.files[next] : 0)+n; delete day.files[path];
   }
   if (data.library) Library.renameInLibrary(data.library, oldPath, newPath);

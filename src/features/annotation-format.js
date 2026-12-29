@@ -130,11 +130,55 @@ function noteTree(spec){
   return {tag:'span',text:'\u2060',cls:cls.join(' '),
     attrs:{title:'标注：'+spec.note},color:spec.color==='custom'?spec.custom:null,children};
 }
+// CommonMark inline code spans: a run of N backticks closes only at the next run of exact length N.
+function scanCodeSpans(s,onSpan){
+  let i=0,out='';
+  while(i<s.length){
+    if(s[i]!=='`'){out+=s[i++];continue;}
+    let n=0;while(i+n<s.length&&s[i+n]==='`')n++;
+    let j=i+n,found=-1;
+    while(j<s.length){
+      if(s[j]!=='`'){j++;continue;}
+      let m=0;while(j+m<s.length&&s[j+m]==='`')m++;
+      if(m===n){found=j;break;}
+      j+=m;
+    }
+    if(found>=0){out+=onSpan(s.slice(i,found+n),s.slice(i+n,found));i=found+n;}
+    else{out+=s.slice(i,i+n);i+=n;}
+  }
+  return out;
+}
 // Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
 function maskVerbatimInLine(line){
-  return line.replace(/(`+)[^`]*?\1|\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$|%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
+  return scanCodeSpans(line,full=>' '.repeat(full.length))
+    .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$|%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
 }
-// Scan a Markdown document (or section), skipping YAML front matter, fenced code and $$ math blocks.
+// Mask multi-line Obsidian (%%...%%) and HTML (<!--...-->) comments across lines, preserving offsets.
+function maskLineComments(line,state){
+  let i=0,out='';
+  while(i<line.length){
+    if(state.obs){
+      const end=line.indexOf('%%',i);
+      if(end<0){out+=' '.repeat(line.length-i);break;}
+      out+=' '.repeat(end+2-i);i=end+2;state.obs=false;continue;
+    }
+    if(state.html){
+      const end=line.indexOf('-->',i);
+      if(end<0){out+=' '.repeat(line.length-i);break;}
+      out+=' '.repeat(end+3-i);i=end+3;state.html=false;continue;
+    }
+    const nextObs=line.indexOf('%%',i),nextHtml=line.indexOf('<!--',i);
+    if(nextObs<0&&nextHtml<0){out+=line.slice(i);break;}
+    if(nextObs>=0&&(nextHtml<0||nextObs<nextHtml)){
+      out+=line.slice(i,nextObs)+'  ';i=nextObs+2;state.obs=true;
+    }else{
+      out+=line.slice(i,nextHtml)+'    ';i=nextHtml+4;state.html=true;
+    }
+  }
+  return out;
+}
+// Scan a Markdown document (or section), skipping YAML front matter, fenced code (including inside
+// blockquotes/callouts), $$ math blocks, and single/multi-line Obsidian & HTML comments.
 function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
   const source=String(markdown||''),rawLines=source.split(/\r?\n/),out=[];
   const starts=[];
@@ -144,21 +188,30 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     offset+=line.length+(source[offset+line.length]==='\r'?2:1);
   }
   let i=0,fence=null,mathBlock=false;
+  const commentState={obs:false,html:false};
   if(allowFrontMatter&&rawLines[0]?.trim()==='---'){
     let end=1;while(end<rawLines.length&&!/^(?:---|\.\.\.)\s*$/.test(rawLines[end]))end++;
     if(end<rawLines.length)i=end+1;
   }
   for(;i<rawLines.length;i++){
     const raw=rawLines[i],lineStart=starts[i];
+    const quotePrefix=/^(?:\s*>)*/.exec(raw)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
+    const body=raw.slice(quotePrefix.length);
     if(fence){
-      if(new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(raw))fence=null;
-      continue;
+      if(quoteDepth<fence.quotes){fence=null;}
+      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
+      else continue;
     }
-    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(raw);
-    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence=open[1];continue;}
-    if(/^\s*\$\$\s*$/.test(raw)){mathBlock=!mathBlock;continue;}
+    if(!commentState.obs&&!commentState.html){
+      const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
+      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
+      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
+    }
     if(mathBlock)continue;
-    for(const a of findAnnotations(maskVerbatimInLine(raw),0)){
+    const noCode=scanCodeSpans(raw,full=>' '.repeat(full.length));
+    const masked=maskLineComments(noCode,commentState)
+      .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$/g,m=>' '.repeat(m.length));
+    for(const a of findAnnotations(masked,0)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});
     }
   }
@@ -167,8 +220,11 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
 // Strip inline Markdown formatting so Reading View's mark.textContent matches source targets.
 function plainTarget(raw){
   const codes=[];
-  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
-    .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
+  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'');
+  text=scanCodeSpans(text,(_full,inner)=>{
+    const code=inner.length>=2&&inner.startsWith(' ')&&inner.endsWith(' ')&&inner.trim()?inner.slice(1,-1):inner;
+    return `\u0000${codes.push(code)-1}\u0000`;
+  });
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
     if(bar>=0)return clean.slice(bar+1);
@@ -206,6 +262,8 @@ function findNoteAnnotationMatch(markdown,ref){
   const hits=collectNoteAnnotations(source);
   const same=a=>a.target===ref.target&&sameSpec(a,ref);
   let hit=Number.isInteger(ref.docFrom)?hits.find(a=>a.docFrom===ref.docFrom&&same(a)):null;
+  if(!hit&&Number.isInteger(ref.lineIndex)&&Number.isInteger(ref.markFrom))
+    hit=hits.find(a=>a.lineIndex===ref.lineIndex&&a.markFrom===ref.markFrom&&same(a));
   if(!hit&&Number.isInteger(ref.lineIndex))hit=hits.find(a=>a.lineIndex===ref.lineIndex&&same(a));
   if(!hit){
     const bySpec=hits.filter(same);
@@ -407,4 +465,4 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};

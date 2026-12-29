@@ -14,8 +14,26 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // ruler labels match what Reading view renders, while preserving text inside inline code.
 function cleanHeading(raw){
   const codes=[];
-  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
-    .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
+  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'');
+  // Preserve CommonMark inline code spans (including multi-backtick spans containing single backticks).
+  let out='',i=0;
+  while(i<text.length){
+    if(text[i]!=='`'){out+=text[i++];continue;}
+    let n=0;while(i+n<text.length&&text[i+n]==='`')n++;
+    let j=i+n,found=-1;
+    while(j<text.length){
+      if(text[j]!=='`'){j++;continue;}
+      let m=0;while(j+m<text.length&&text[j+m]==='`')m++;
+      if(m===n){found=j;break;}
+      j+=m;
+    }
+    if(found>=0){
+      const inner=text.slice(i+n,found);
+      const code=inner.length>=2&&inner.startsWith(' ')&&inner.endsWith(' ')&&inner.trim()?inner.slice(1,-1):inner;
+      out+=`\u0000${codes.push(code)-1}\u0000`;i=found+n;
+    }else{out+=text.slice(i,i+n);i+=n;}
+  }
+  text=out;
   // Annotations right after ==target==: both {标注|...} and {ann ...}.
   text=text.replace(/==((?:[^=\n]|=(?!=))+)==\{[^{}\n]{1,200}\}/g,'$1');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
@@ -93,7 +111,7 @@ const reducedMotion=win=>!!win?.matchMedia?.('(prefers-reduced-motion: reduce)')
 const HEADING_LEVELS=4,HEADING_GAP=16,MIN_MARGIN=120,LIST_WIDTH=220,GLIDE_MS=160,MEMORY_DELAY=1200;
 
 class ScrollRuler extends Component{
-  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.entries=new Map();}
+  constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.entries=new Map();this.stopped=false;}
   onload(){
     for(const event of ['layout-change','active-leaf-change','file-open','resize'])this.registerEvent(this.app.workspace.on(event,()=>this.sync()));
     // Headings added, renamed or removed while typing.
@@ -108,9 +126,9 @@ class ScrollRuler extends Component{
         return true;
       }
     });
-    this.app.workspace.onLayoutReady(()=>this.sync());
+    this.app.workspace.onLayoutReady(()=>{if(!this.stopped)this.sync();});
   }
-  onunload(){for(const view of [...this.entries.keys()])this.detach(view);}
+  onunload(){this.stopped=true;for(const view of [...this.entries.keys()])this.detach(view);}
   enabled(){return this.plugin.data.settings.scrollRuler!==false;}
   showHeadings(){return this.plugin.data.settings.rulerHeadings!==false;}
   headingLevels(){
@@ -216,6 +234,16 @@ class ScrollRuler extends Component{
       if(entry.filePath&&(entry.filePath===path||entry.filePath.startsWith(path+'/'))){
         entry.savedMemory=null;entry.resumeFraction=null;entry.resume.hidden=true;
       }
+    }
+  }
+  renamePath(oldPath,newPath){
+    if(!oldPath||!newPath||oldPath===newPath)return;
+    const remap=p=>p===oldPath?newPath:p.startsWith(oldPath+'/')?newPath+p.slice(oldPath.length):null;
+    for(const entry of this.entries.values()){
+      const nextPending=entry.pendingMemory?.path?remap(entry.pendingMemory.path):null;
+      if(nextPending)entry.pendingMemory.path=nextPending;
+      const nextFile=entry.filePath?remap(entry.filePath):null;
+      if(nextFile)entry.filePath=nextFile;
     }
   }
   queueMemory(entry,sample){
@@ -349,6 +377,8 @@ class ScrollRuler extends Component{
     const margin=this.margin(entry,s),compact=margin<MIN_MARGIN;
     entry.el.classList.toggle('is-compact',compact);
     entry.heads.style.setProperty('--aw-heads-width',`${Math.round(compact?LIST_WIDTH:Math.min(LIST_WIDTH,margin-24))}px`);
+    const hostW=view.contentEl?.clientWidth||0;
+    if(hostW>0)entry.el.style.setProperty('--aw-panel-max',`${Math.max(120,Math.min(244,hostW-48))}px`);
     const fractions=this.fractions(view,s,headings);
     const current=currentHeading(fractions,progress);
     const doc=entry.el.ownerDocument;

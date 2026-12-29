@@ -148,6 +148,7 @@ class WorkbenchPlugin extends Plugin {
     }));
     this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
       Core.renamePath(this.data,oldPath,file.path);
+      this.scrollRuler?.renamePath?.(oldPath,file.path);
       if(file instanceof TFile&&Core.isExcluded(file.path,this.data.settings.excludedFolders)){
         Core.retractEmptyNewNote(this.data,file.path,Core.dayKey());
       }

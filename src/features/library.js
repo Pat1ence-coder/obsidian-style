@@ -64,6 +64,9 @@ function migratePathMap(map,oldPath,newPath){
 function deletePathMap(map,path){
   for(const key of [...map.keys()])if(key===path||key.startsWith(path+'/'))map.delete(key);
 }
+function deletePathSet(set,path){
+  for(const key of [...set])if(key===path||key.startsWith(path+'/'))set.delete(key);
+}
 
 // The index every library view reads: the vault's images with their ratings, tags, pixel sizes,
 // dominant colours and the notes that embed or link them.
@@ -86,8 +89,10 @@ class Library extends Component{
     }
     // Notes come and go all the time; only pictures and folders change the library.
     const counts=(file,path=file.path)=>!(file instanceof TFile)||L.isImage(path.split('.').pop());
-    this.registerEvent(vault.on('create',file=>{if(counts(file))this.changed();}));
+    this.registerEvent(vault.on('create',file=>{this.failed.delete(file.path);if(counts(file))this.changed();}));
     this.registerEvent(vault.on('rename',(file,oldPath)=>{
+      deletePathSet(this.failed,oldPath);
+      deletePathSet(this.failed,file.path);
       migratePathMap(this.dims,oldPath,file.path);
       migratePathMap(this.palettes,oldPath,file.path);
       if(counts(file)||counts(file,oldPath))this.changed();
@@ -102,6 +107,7 @@ class Library extends Component{
     this.registerEvent(vault.on('delete',file=>{
       const lib=this.plugin.data?.library;
       if(lib&&[lib.ratings,lib.tags].some(t=>Object.keys(t).some(p=>p===file.path||p.startsWith(file.path+'/')))){L.forgetInLibrary(lib,file.path);this.plugin.changed();}
+      deletePathSet(this.failed,file.path);
       deletePathMap(this.dims,file.path);
       deletePathMap(this.palettes,file.path);
       this.changed();
@@ -282,7 +288,17 @@ class LibraryView extends ItemView{
 
     const search=head.createDiv({cls:'aw-lib-search'});setIcon(search.createSpan({cls:'aw-lib-search-icon'}),'search');
     this.searchEl=search.createEl('input',{attr:{type:'search',placeholder:'搜索素材','aria-label':'搜索素材'}});
-    this.registerDomEvent(this.searchEl,'input',()=>{window.clearTimeout(this.typingTimer);this.typingTimer=window.setTimeout(()=>{this.typingTimer=0;this.filter.text=this.searchEl.value;this.refresh();},150);});
+    this.registerDomEvent(this.searchEl,'input',event=>{
+      this.filter.text=this.searchEl.value;
+      if(event?.isComposing)return;
+      window.clearTimeout(this.typingTimer);
+      this.typingTimer=window.setTimeout(()=>{this.typingTimer=0;this.refresh();},150);
+    });
+    this.registerDomEvent(this.searchEl,'compositionend',()=>{
+      this.filter.text=this.searchEl.value;
+      window.clearTimeout(this.typingTimer);
+      this.typingTimer=0;this.refresh();
+    });
     const bar=head.createDiv({cls:'aw-lib-filters'});
     // Narrow panes have no side list: the scope is a dropdown instead.
     this.scopeEl=bar.createEl('select',{cls:'dropdown aw-lib-pill aw-lib-scope',attr:{'aria-label':'范围'}});

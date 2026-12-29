@@ -338,10 +338,11 @@ class Annotations extends Component{
     this.documents=new Map();this.noteMeta=new WeakMap();this.marginStates=new Map();
     this.recall=false;this.lastStyle=null;this.lastMarkdownLeaf=null;this.readingCursor=new WeakMap();
     this.vaultIndex=new Center.VaultAnnotationIndex(f=>this.app.vault.cachedRead(f));
-    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.centerSeq=0;this.viewportSeq=0;this.scrollFrames=new Map();
+    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.centerSeq=0;this.viewportSeq=0;this.scrollFrames=new Map();this.stopped=false;
   }
   onload(){
     const attachAll=()=>{
+      if(this.stopped)return;
       this.attachDocument(this.app?.workspace?.containerEl?.ownerDocument);
       this.app?.workspace?.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
     };
@@ -373,8 +374,10 @@ class Annotations extends Component{
       this.registerEvent(vault.on('delete',file=>{if(file?.path&&indexing()){this.vaultIndex.remove(file.path);this.pushVaultToCenters();}}));
       this.registerEvent(vault.on('rename',(file,oldPath)=>{
         if(indexing()){
-          if(this.isMdFile(file))this.vaultIndex.rename(oldPath,file);
-          else this.vaultIndex.remove(oldPath);
+          if(this.isMdFile(file)){
+            if(this.vaultIndex.files.has(oldPath))this.vaultIndex.rename(oldPath,file);
+            else{this.vaultIndex.remove(oldPath);void this.updateVaultFile(file);}
+          }else this.vaultIndex.remove(oldPath);
           this.pushVaultToCenters();
         }
         this.scheduleCenterSync(true);
@@ -405,6 +408,7 @@ class Annotations extends Component{
     this.plugin.addCommand?.({id:'open-annotation-summary',name:'查看与复制当前笔记标注',callback:()=>void this.openSummary()});
   }
   onunload(){
+    this.stopped=true;
     this.recall=false;this.documents.clear();
     clearTimeout(this.centerTimer);this.centerTimer=0;
     for(const [doc,frame] of this.scrollFrames)doc?.defaultView?.cancelAnimationFrame?.(frame);
@@ -697,7 +701,7 @@ class Annotations extends Component{
         if(idx>=0)active=this.matchReadingItem(marks[idx],items,marks.length===items.length?idx:-1);
       }
     }
-    for(const c of centers)c.setActive(active?path:null,active?active.docFrom:null);
+    for(const c of centers)c.setActive(active?path:null,active||null);
   }
   matchReadingItem(markEl,items,fallbackIdx=-1){
     const noteEl=markEl?.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
@@ -718,8 +722,10 @@ class Annotations extends Component{
   }
   async openLeafForPath(filePath,line=null){
     const leaves=this.app?.workspace?.getLeavesOfType?.('markdown')||[];
-    if(!filePath)return this.activeMarkdownLeaf()||leaves[0]||null;
-    let leaf=leaves.find(l=>l.view?.file?.path===filePath);
+    const active=this.activeMarkdownLeaf();
+    const realActive=active&&(!leaves.length||leaves.includes(active))?active:null;
+    if(!filePath)return realActive||leaves[0]||null;
+    let leaf=realActive?.view?.file?.path===filePath?realActive:leaves.find(l=>l.view?.file?.path===filePath);
     if(!leaf){
       const file=this.app?.vault?.getAbstractFileByPath?.(filePath);
       if(!file)return null;
@@ -765,7 +771,7 @@ class Annotations extends Component{
       }
       this.readingCursor.set(view,{filePath:view.file?.path||filePath,lineIndex:item.lineIndex,ch:item.markFrom});
     }
-    for(const c of this.centerViews())c.setActive(view.file?.path||filePath,item.docFrom);
+    for(const c of this.centerViews())c.setActive(view.file?.path||filePath,item);
     return true;
   }
   async navigateAdjacent(direction){
@@ -959,7 +965,10 @@ class Annotations extends Component{
     const from=editor.getCursor('from'),to=editor.getCursor('to');
     if(from.line!==to.line)return null;
     const empty=from.ch===to.ch;
-    const found=findAnnotations(editor.getLine(from.line),0).find(a=>empty?a.markFrom<=from.ch&&from.ch<=a.to:a.markFrom<to.ch&&from.ch<a.to);
+    const items=typeof editor.getValue==='function'
+      ?collectNoteAnnotations(editor.getValue()).filter(a=>a.lineIndex===from.line)
+      :findAnnotations(Format.maskVerbatimInLine(editor.getLine(from.line)),0);
+    const found=items.find(a=>empty?a.markFrom<=from.ch&&from.ch<=a.to:a.markFrom<to.ch&&from.ch<a.to);
     return found?{...found,row:from.line}:null;
   }
   // Right-click: edit / remove the annotation under the cursor or selection (a selection inside
@@ -981,16 +990,24 @@ class Annotations extends Component{
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
+    const snap=typeof editor.getValue==='function'?editor.getValue():null;
+    const from=editor.getCursor?.('from'),to=editor.getCursor?.('to');
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
+      if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新选中文字后再试。');
       this.rememberStyle(spec);
-      editor.replaceSelection(`${lead}==${target}==${formatAnnotation(spec)}${trail}`);
+      const out=`${lead}==${target}==${formatAnnotation(spec)}${trail}`;
+      if(from&&to&&typeof editor.replaceRange==='function')editor.replaceRange(out,from,to);
+      else editor.replaceSelection(out);
     });
   }
   edit(editor,at){
+    const snap=typeof editor.getValue==='function'?editor.getValue():null;
+    const check=()=>{if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新操作。');};
     this.openModal(at,{
       title:'编辑标注',action:'保存',
-      onRemove:()=>editor.replaceRange('',{line:at.row,ch:at.from},{line:at.row,ch:at.to}),
+      onRemove:()=>{check();editor.replaceRange('',{line:at.row,ch:at.from},{line:at.row,ch:at.to});},
     },spec=>{
+      check();
       this.rememberStyle(spec);
       editor.replaceRange(formatAnnotation(spec),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
     });

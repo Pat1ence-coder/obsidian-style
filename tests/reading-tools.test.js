@@ -846,3 +846,86 @@ test('round-2 regression guards: single-equals targets, inline fence guard, moda
   assert.match(pluginCss,/body\.theme-dark \.aw-ruler \.aw-ruler-hmark\.is-current/);
   assert.match(pluginCss,/\.aw-has-right-margin-annot \.aw-ruler:not\(\.is-dragging\) \.aw-ruler-label/);
 });
+
+test('round-3 guards: multi-backtick spans, multiline comments, callout fences, CRLF duplicate rewrite, split-pane jump, in-flight rename race and ruler renamePath',async()=>{
+  // 1. Double-backtick inline code containing single backtick does not swallow downstream annotations;
+  //    blockquote fences and multi-line %% / <!-- comments never emit phantom annotations.
+  const complex=[
+    '双反引号 ``a`b`` 后方的 ==真实标注=={应该可见} 和 `c`',
+    '> [!tip]',
+    '> ```',
+    '> ==围栏假标注=={不应出现}',
+    '> ```',
+    '%%',
+    '==多行注释假标注=={不应出现}',
+    '%%',
+    '<!--',
+    '==HTML注释假标注=={不应出现}',
+    '-->',
+    '代码中的 `%%` 不会开启注释 ==之后仍可见=={正常}',
+  ].join('\n');
+  const found=A.collectNoteAnnotations(complex);
+  assert.deepEqual(found.map(x=>x.target),['真实标注','之后仍可见']);
+  assert.equal(A.plainTarget('``a`b``'),'a`b');
+
+  // 2. CRLF vs LF duplicate annotation rewrite uses (lineIndex, markFrom) so the 2nd duplicate is rewritten accurately.
+  const crlf='# 标题\r\n\r\n行 ==同目标=={同注|蓝} 与 ==同目标=={同注|蓝} 尾\r\n';
+  const lf=crlf.replace(/\r\n/g,'\n');
+  const crlfItems=A.collectNoteAnnotations(crlf);
+  assert.equal(crlfItems.length,2);
+  const rewritten=A.replaceNoteAnnotation(lf,crlfItems[1],'{第二条已改|红}');
+  assert.equal(rewritten,'# 标题\n\n行 ==同目标=={同注|蓝} 与 ==同目标=={第二条已改|红} 尾\n');
+
+  // 3. VaultAnnotationIndex.update snapshots path before await so in-flight rename cannot wipe the renamed file.
+  const {VaultAnnotationIndex}=loadModule('annotation-center.js',{obsidian:obsidianStub});
+  let rejectRead;
+  const idx=new VaultAnnotationIndex(()=>new Promise((_res,rej)=>{rejectRead=rej;}));
+  const f={path:'old.md',basename:'old'};
+  await idx.update(f,'==A=={保留}');
+  const pending=idx.update(f).catch(()=>{});
+  f.path='new.md';f.basename='new';
+  idx.rename('old.md',f);
+  rejectRead(Error('ENOENT'));
+  await pending;
+  assert.equal(idx.entries().length,1);
+  assert.equal(idx.entries()[0].file.path,'new.md');
+
+  // 4. Split-pane openLeafForPath prefers the currently active leaf showing the same file.
+  const annMod=loadModule('annotations.js',{obsidian:obsidianStub,'@codemirror/view':{},'@codemirror/language':{}});
+  const leftLeaf={view:{file:{path:'same.md'}}},rightLeaf={view:{file:{path:'same.md'}}};
+  const splitAnn=new annMod.Annotations({
+    app:{workspace:{on(){},getLeavesOfType:()=>[leftLeaf,rightLeaf]},vault:{}},
+    data:{settings:{}},
+  });
+  splitAnn.lastMarkdownLeaf=rightLeaf;
+  assert.equal(await splitAnn.openLeafForPath('same.md'),rightLeaf);
+
+  // 5. annotationAt ignores inline code & fenced code literals, and edit() rejects stale documents.
+  let edText='正文 `==假标注=={代码内}` 与 ==真标注=={原注}';
+  const ed={
+    getValue:()=>edText,
+    getLine:()=>edText,
+    getCursor:()=>({line:0,ch:7}),
+    replaceRange(){throw Error('must not mutate stale doc');},
+  };
+  assert.equal(splitAnn.annotationAt(ed),null,'inline code literal ignored');
+  ed.getCursor=()=>({line:0,ch:24});
+  const realAt=splitAnn.annotationAt(ed);
+  assert.ok(realAt&&realAt.note==='原注');
+  let capturedSubmit=null;
+  splitAnn.openModal=(_s,_l,submit)=>{capturedSubmit=submit;};
+  splitAnn.edit(ed,realAt);
+  edText='文档已被外部修改';
+  assert.throws(()=>capturedSubmit({note:'新注',dir:'se',color:'blue',line:'double',highlight:true}),/已变化/);
+
+  // 6. ScrollRuler.renamePath remaps pendingMemory and filePath without resurrecting the old path.
+  const rf=rulerFixture();
+  rf.ruler.plugin.saveReading=()=>{};
+  rf.entry.win.setTimeout=()=>42;
+  rf.entry.win.clearTimeout=()=>{};
+  rf.entry.filePath='old.md';
+  rf.ruler.queueMemory(rf.entry,{p:0.5,at:1});
+  rf.ruler.renamePath('old.md','new.md');
+  assert.equal(rf.entry.filePath,'new.md');
+  assert.equal(rf.entry.pendingMemory.path,'new.md');
+});

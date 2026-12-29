@@ -61,7 +61,7 @@ body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):no
 .markdown-rendered > :is(h1,h2,h3,h4,h5,h6):first-child,
 .markdown-preview-sizer > :is(.el-h1,.el-h2,.el-h3,.el-h4,.el-h5,.el-h6):first-child > :is(h1,h2,h3,h4,h5,h6) {margin-block-start: 0;}
 .markdown-preview-view .inline-title,
-.markdown-source-view.mod-cm6 .inline-title {text-align: left;margin-bottom: 1em;letter-spacing: -.025em;}
+.markdown-source-view.mod-cm6 .inline-title {text-align: start;margin-bottom: 1em;letter-spacing: -.025em;}
 .markdown-rendered :is(p,ul,ol,dl,blockquote) {margin-block: 0 var(--ds-paragraph-gap);}
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
