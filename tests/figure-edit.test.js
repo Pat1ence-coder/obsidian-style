@@ -358,3 +358,48 @@ test('single-clicking resize handle on an unsized wide image never jumps or writ
   const figCss=fs.readFileSync(path.join(__dirname,'../src/styles/figures.css'),'utf8');
   assert.match(figCss,/\[data-callout-metadata\^="mosaic-"\] > \.callout-content > p:first-of-type > \.image-embed:first-of-type \{grid-column:1;grid-row:span 2;\}/);
 });
+
+test('round-2 figure guards: bracketed alt text, unload DOM cleanup, nested callout exclusion and CSS specificity',()=>{
+  // 1. Markdown image embeds with nested or escaped brackets in alt text parse and resize cleanly.
+  const lines=['> [!figure|center] 图 1','> ![fig [1]|300](dir/a.png)','> ![fig \\[2\\]|200](dir/b.png)'];
+  const block=E.findBlock(lines,0);
+  assert.equal(block.images.length,2);
+  assert.deepEqual(block.images.map(x=>x.width),[300,200]);
+  assert.equal(E.setWidth(lines,block,0,480)[1],'> ![fig [1]|480](dir/a.png)');
+  assert.equal(E.setWidth(lines,block,1,360)[2],'> ![fig \\[2\\]|360](dir/b.png)');
+
+  // 2. FigureTools.onunload removes injected controls and editable classes cleanly.
+  const {FigureTools}=loadTools();
+  let removedNodes=0,removedClasses=0;
+  const fakeDoc={
+    querySelectorAll(sel){
+      if(sel.includes('.aw-figure-bar'))return [{remove(){removedNodes++;}},{remove(){removedNodes++;}}];
+      if(sel.includes('.aw-figure-editable'))return [{classList:{remove(...cs){removedClasses+=cs.length;}}}];
+      return [];
+    },
+  };
+  const tools=new FigureTools({app:{workspace:{on(){},getLeavesOfType:()=>[]},vault:{}},data:{settings:{figureTools:true}}});
+  tools.documents.set(fakeDoc,{});
+  tools.onunload();
+  assert.equal(removedNodes,2);
+  assert.equal(removedClasses,3);
+  assert.equal(tools.documents.size,0);
+
+  // 3. Figures nested inside another callout or blockquote are not decorated on hover.
+  let decorated=false;
+  tools.decorate=()=>{decorated=true;};
+  tools.viewOf=()=>({});
+  const nestedFig={
+    closest:sel=>sel.includes('.markdown-preview-view')?{}:null,
+    parentElement:{closest:sel=>sel.includes('.callout')?{}:null},
+  };
+  tools.hover({target:{closest:()=>nestedFig}});
+  assert.equal(decorated,false);
+
+  // 4. CSS guards: resizing hides grip at (0,4,0), narrow mosaic resets span, captioned table centers.
+  const toolsCss=fs.readFileSync(path.join(__dirname,'../src/styles/figure-tools.css'),'utf8');
+  assert.match(toolsCss,/\.aw-figure-editable\.aw-figure-resizing \.image-embed > \.aw-figure-grip/);
+  const figCss=fs.readFileSync(path.join(__dirname,'../src/styles/figures.css'),'utf8');
+  assert.match(figCss,/grid-column:1 !important;grid-row:auto !important;/);
+  assert.match(figCss,/\.callout\[data-callout="table"\] > \.callout-content table \{margin-block:0;margin-inline:auto;\}/);
+});

@@ -10,7 +10,7 @@ class FolderNotes extends Component {
   }
   onload() {
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
-    for(const type of ['file-explorer','markdown']) for(const leaf of this.app.workspace.getLeavesOfType(type))this.attachDocument(leaf.view.containerEl?.ownerDocument);
+    for(const type of ['file-explorer','markdown']) for(const leaf of this.app.workspace.getLeavesOfType(type))this.attachDocument(leaf.view?.containerEl?.ownerDocument);
     this.hookNativeCommand();
     this.app.workspace.onLayoutReady(()=>{if(!this.stopped)this.hookNativeCommand();});
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));

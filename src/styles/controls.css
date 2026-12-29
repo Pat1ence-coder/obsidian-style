@@ -6,7 +6,6 @@ body:is(.theme-light,.theme-dark) {
   --input-shadow: inset 0 0 0 1px var(--ds-border);
   --input-shadow-hover: inset 0 0 0 1px var(--ds-rule);
   --nav-item-radius: 8px;
-  --nav-item-padding: 6px 12px 6px 22px;
   --nav-item-background-hover: var(--ds-surface-hover);
   --nav-item-background-active: var(--ds-accent-soft);
   --nav-item-background-selected: var(--ds-accent-soft);
@@ -15,6 +14,8 @@ body:is(.theme-light,.theme-dark) {
   --nav-indentation-guide-color: var(--ds-border);
   --nav-indentation-guide-width: 1px;
 }
+body:is(.theme-light,.theme-dark):not(.mod-rtl) {--nav-item-padding: 6px 12px 6px 22px;}
+body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px;}
 
 /* Icon buttons: quiet neutral wash on hover, no bright accent tint. */
 .clickable-icon:hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
@@ -47,6 +48,7 @@ body:is(.theme-light,.theme-dark) {
 /* Explorer toolbar and search: quiet buttons and a flush hairline search field. */
 .nav-header .nav-action-button {width: 28px;height: 28px;padding: 0;border-radius: 8px;}
 .nav-header .nav-action-button.is-active {background: var(--ds-accent-soft);color: var(--ds-accent);}
+.workspace-split.mod-sidedock .search-input-container {--input-height: 34px;}
 .workspace-split.mod-sidedock .search-input-container input {
   height: 34px;
   padding-inline-start: 32px;
@@ -56,6 +58,7 @@ body:is(.theme-light,.theme-dark) {
   box-shadow: var(--ds-inset);
 }
 /* Room on the right for the clear button and the "Aa" match-case toggle. */
+.workspace-split.mod-sidedock .search-input-container {--input-height: 34px;}
 .workspace-split.mod-sidedock .search-input-container input {padding-inline-end: 32px;text-overflow: ellipsis;}
 .workspace-split.mod-sidedock .search-input-container:has(.input-right-decorator) input {padding-inline-end: 64px;}
 .workspace-split.mod-sidedock .search-input-container input:focus {background: var(--ds-paper);box-shadow: inset 0 0 0 1px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft);}

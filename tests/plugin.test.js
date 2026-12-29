@@ -339,3 +339,17 @@ test('typing statistics are saved every 10 s, settings soon after a change, and 
   assert.equal(idle.length,0,'nothing waiting: quitting is not held up');
   plugin.onunload();await plugin.saveQueue;
 });
+
+test('scheduleRefresh safely skips deferred or stub workbench leaves without refresh()',async()=>{
+  const {plugin,workspace,timers}=fixture();
+  plugin.initialData={...Core.emptyData(),settings:{...Core.DEFAULT_SETTINGS,openOnStartup:false}};
+  let refreshed=0;
+  workspace.getLeavesOfType=type=>type==='algorithm-workbench'?[{view:{}},{view:{refresh(){refreshed++;}}}]:[];
+  await plugin.onload();
+  plugin.scheduleRefresh();
+  const fn=timers.get(plugin.refreshTimer);
+  assert.equal(typeof fn,'function');
+  assert.doesNotThrow(()=>fn());
+  assert.equal(refreshed,1);
+  plugin.onunload();await plugin.saveQueue;
+});

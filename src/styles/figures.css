@@ -136,13 +136,13 @@
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed {grid-column:1;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(2),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2) > .image-embed:first-of-type {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(4),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(2),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> .image-embed:nth-of-type(2))):not(:has(+ p > .image-embed:nth-of-type(2))) > .image-embed:first-of-type {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(4),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > .image-embed:first-of-type {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(5),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(5),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > .image-embed:first-of-type {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > .image-embed:first-of-type {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
@@ -154,7 +154,7 @@
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:auto;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1 !important;grid-row:auto !important;}
 }
 @media print {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {break-inside:avoid;}
@@ -192,7 +192,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
 .callout[data-callout="table"] > .callout-title > .callout-icon {display:none;}
 .callout[data-callout="table"] .callout-title-inner {font-weight:400;overflow-wrap:anywhere;}
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"] > .callout-content {width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;}
-.callout[data-callout="table"] > .callout-content table {margin-block:0;}
+.callout[data-callout="table"] > .callout-content table {margin-block:0;margin-inline:auto;}
 @media print {
   .callout[data-callout="table"] > .callout-title {break-after:avoid;page-break-after:avoid;}
 }

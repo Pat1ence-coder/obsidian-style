@@ -118,19 +118,19 @@ function editorExtension(){
 // The add / edit dialog: note, live preview, position (3×3 around the text), colour, highlight, line.
 class AnnotationModal extends Modal{
   constructor(app,spec,{title,action,onRemove}={},submit){
-    super(app);this.spec={...Format.DEFAULTS,...spec};this.title=title;this.action=action;this.onRemove=onRemove;this.submit=submit;
+    super(app);this.spec={...Format.DEFAULTS,...spec};this.title=title;this.action=action;this.onRemove=onRemove;this.submit=submit;this.submitted=false;
   }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
     this.setTitle(this.title);el.addClass('aw-annot-modal');
     this.modalEl?.addEventListener?.('keydown',event=>{
-      if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done();}
+      if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();this.done();}
     });
     let renderPreview=()=>{};
     new Setting(el).setName('笔记').addText(t=>{
       t.setPlaceholder('输入标注…').setValue(this.spec.note||'').onChange(v=>{this.spec.note=v;renderPreview();});
       t.inputEl.maxLength=Format.MAX_NOTE;this.noteInput=t.inputEl;
-      t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done();}});
+      t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();this.done();}});
     });
     const preview=el.createDiv({cls:'aw-annot-preview'}),lineEl=preview.createSpan({cls:'aw-annot-preview-line'});
     renderPreview=()=>{
@@ -174,7 +174,11 @@ class AnnotationModal extends Modal{
     const footer=new Setting(el);
     if(typeof this.onRemove==='function'){
       footer.addButton(b=>{
-        b.setButtonText('删除标注').onClick(()=>{try{this.onRemove();this.close();}catch(error){new Notice(error?.message||'删除标注失败。');}});
+        b.setButtonText('删除标注').onClick(()=>{
+          if(this.submitted)return;
+          this.submitted=true;
+          try{this.onRemove();this.close();}catch(error){this.submitted=false;new Notice(error?.message||'删除标注失败。');}
+        });
         b.buttonEl?.classList?.add?.('mod-warning');
       });
     }
@@ -183,8 +187,10 @@ class AnnotationModal extends Modal{
     doc.defaultView?.setTimeout(()=>this.noteInput?.focus(),0);
   }
   done(){
+    if(this.submitted)return;
     if(!String(this.spec.note||'').trim()){new Notice('请填写标注内容。');this.noteInput?.focus();return;}
-    try{this.submit(this.spec);this.close();}catch(error){new Notice(error?.message||'标注没有写入。');}
+    this.submitted=true;
+    try{this.submit(this.spec);this.close();}catch(error){this.submitted=false;new Notice(error?.message||'标注没有写入。');}
   }
   onClose(){this.contentEl.empty();}
 }
@@ -192,7 +198,7 @@ class AnnotationModal extends Modal{
 // Lightweight single-line quick annotation modal: Enter submits immediately with the last chosen style.
 class QuickAnnotationModal extends Modal{
   constructor(app,target,spec,submit){
-    super(app);this.targetText=target;this.spec={...Format.DEFAULTS,...spec};this.submit=submit;
+    super(app);this.targetText=target;this.spec={...Format.DEFAULTS,...spec};this.submit=submit;this.submitted=false;
   }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
@@ -204,7 +210,7 @@ class QuickAnnotationModal extends Modal{
       t.setPlaceholder('输入标注，回车完成…').setValue(this.spec.note||'').onChange(v=>{this.spec.note=v;});
       t.inputEl.maxLength=Format.MAX_NOTE;this.noteInput=t.inputEl;
       t.inputEl.addEventListener('keydown',event=>{
-        if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();this.done();}
+        if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();this.done();}
       });
     });
     new Setting(el)
@@ -213,11 +219,13 @@ class QuickAnnotationModal extends Modal{
     doc.defaultView?.setTimeout(()=>{this.noteInput?.focus();this.noteInput?.select?.();},0);
   }
   done(){
+    if(this.submitted)return;
     if(!String(this.spec.note||'').trim()){new Notice('请填写标注内容。');this.noteInput?.focus();return;}
+    this.submitted=true;
     try{
-      if(this.submit(this.spec)===false){new Notice('笔记内容已变化，请重新选中文字后再试。');return;}
+      if(this.submit(this.spec)===false){this.submitted=false;new Notice('笔记内容已变化，请重新选中文字后再试。');return;}
       this.close();
-    }catch(error){new Notice(error?.message||'标注没有写入。');}
+    }catch(error){this.submitted=false;new Notice(error?.message||'标注没有写入。');}
   }
   onClose(){this.noteInput=null;this.contentEl.empty();}
 }
@@ -330,10 +338,15 @@ class Annotations extends Component{
     this.documents=new Map();this.noteMeta=new WeakMap();this.marginStates=new Map();
     this.recall=false;this.lastStyle=null;this.lastMarkdownLeaf=null;this.readingCursor=new WeakMap();
     this.vaultIndex=new Center.VaultAnnotationIndex(f=>this.app.vault.cachedRead(f));
-    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.scrollFrames=new Map();
+    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.centerSeq=0;this.viewportSeq=0;this.scrollFrames=new Map();
   }
   onload(){
-    this.attachDocument(this.app?.workspace?.containerEl?.ownerDocument);
+    const attachAll=()=>{
+      this.attachDocument(this.app?.workspace?.containerEl?.ownerDocument);
+      this.app?.workspace?.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
+    };
+    attachAll();
+    this.app?.workspace?.onLayoutReady?.(attachAll);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win?.document)));
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>{
       const doc=win?.document,owner=this.documents.get(doc);
@@ -346,15 +359,20 @@ class Annotations extends Component{
       if(MarkdownView&&leaf?.view instanceof MarkdownView)this.lastMarkdownLeaf=leaf;
       this.scheduleCenterSync(true);
     }));
-    this.registerEvent(this.app.workspace.on('file-open',()=>this.scheduleCenterSync(true)));
+    this.registerEvent(this.app.workspace.on('file-open',()=>{
+      const view=this.activeMarkdownView();
+      if(view)this.readingCursor.delete(view);
+      this.scheduleCenterSync(true);
+    }));
     this.registerEvent(this.app.workspace.on('editor-change',()=>this.scheduleCenterSync()));
     const vault=this.app?.vault;
+    const indexing=()=>Boolean(this.vaultReady||this.vaultPromise);
     if(typeof vault?.on==='function'){
-      this.registerEvent(vault.on('create',file=>{if(this.isMdFile(file)&&this.vaultReady)void this.updateVaultFile(file);}));
-      this.registerEvent(vault.on('modify',file=>{if(this.isMdFile(file)){if(this.vaultReady)void this.updateVaultFile(file);this.scheduleCenterSync();}}));
-      this.registerEvent(vault.on('delete',file=>{if(file?.path&&this.vaultReady){this.vaultIndex.remove(file.path);this.pushVaultToCenters();}}));
+      this.registerEvent(vault.on('create',file=>{if(this.isMdFile(file)&&indexing())void this.updateVaultFile(file);}));
+      this.registerEvent(vault.on('modify',file=>{if(this.isMdFile(file)){if(indexing())void this.updateVaultFile(file);this.scheduleCenterSync();}}));
+      this.registerEvent(vault.on('delete',file=>{if(file?.path&&indexing()){this.vaultIndex.remove(file.path);this.pushVaultToCenters();}}));
       this.registerEvent(vault.on('rename',(file,oldPath)=>{
-        if(this.vaultReady){
+        if(indexing()){
           if(this.isMdFile(file))this.vaultIndex.rename(oldPath,file);
           else this.vaultIndex.remove(oldPath);
           this.pushVaultToCenters();
@@ -616,14 +634,17 @@ class Annotations extends Component{
   async syncCenterCurrent(onlyView=null){
     const targets=onlyView?[onlyView]:this.centerViews();
     if(!targets.length)return;
+    const seq=++this.centerSeq;
     const view=this.activeMarkdownView(),file=view?.file;
     if(!view||!file){
       for(const c of targets){c.setCurrent(null,[]);c.setActive(null,null);}
       return;
     }
+    const expectedPath=file.path;
     const raw=view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(file);
+    if(seq!==this.centerSeq||this.activeMarkdownView()!==view||view.file?.path!==expectedPath)return;
     const items=collectNoteAnnotations(raw);
-    const meta={path:file.path,basename:file.basename||file.path.split('/').pop().replace(/\.md$/i,'')};
+    const meta={path:expectedPath,basename:file.basename||expectedPath.split('/').pop().replace(/\.md$/i,'')};
     for(const c of targets)c.setCurrent(meta,items);
     this.syncViewportActive(view,items);
   }
@@ -658,8 +679,9 @@ class Annotations extends Component{
   async syncViewportActive(view,knownItems){
     const centers=this.centerViews();
     if(!centers.length||!view?.file)return;
-    const path=view.file.path;
+    const seq=++this.viewportSeq,path=view.file.path;
     const items=knownItems??collectNoteAnnotations(view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(view.file));
+    if(seq!==this.viewportSeq||this.activeMarkdownView()!==view||view.file?.path!==path)return;
     if(!items.length){for(const c of centers)c.setActive(null,null);return;}
     let active=null;
     if(view.getMode?.()==='source'&&view.editor){
@@ -741,7 +763,7 @@ class Annotations extends Component{
       }else{
         view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
       }
-      this.readingCursor.set(view,{lineIndex:item.lineIndex,ch:item.markFrom});
+      this.readingCursor.set(view,{filePath:view.file?.path||filePath,lineIndex:item.lineIndex,ch:item.markFrom});
     }
     for(const c of this.centerViews())c.setActive(view.file?.path||filePath,item.docFrom);
     return true;
@@ -759,7 +781,7 @@ class Annotations extends Component{
       anchorLine=cur.line;anchorCh=cur.ch;
     }else{
       const tracked=this.readingCursor.get(view);
-      if(tracked){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
+      if(tracked&&tracked.filePath===file.path){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
       else{
         const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
         const marks=preview?[...(preview.querySelectorAll?.('.aw-annot-target')||[])]:[];
@@ -781,7 +803,8 @@ class Annotations extends Component{
     catch{new Notice('复制失败。');return false;}
   }
   async rewriteNoteItem(filePath,item,replacement){
-    const leaf=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).find(l=>l.view?.file?.path===filePath);
+    const leaves=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).filter(l=>l.view?.file?.path===filePath);
+    const leaf=leaves.find(l=>l.view?.getMode?.()==='source'&&l.view.editor)||leaves[0];
     if(leaf?.view?.getMode?.()==='source'&&leaf.view.editor){
       try{
         const ed=leaf.view.editor,raw=ed.getValue();
@@ -926,10 +949,7 @@ class Annotations extends Component{
     const jump=item=>void this.jumpToAnnotation(file.path,item);
     const copy=async()=>{
       const md=formatAnnotationSummary(title,items);
-      const clip=this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
-      if(!clip?.writeText){new Notice('当前环境不支持剪贴板写入。');return;}
-      await clip.writeText(md);
-      new Notice(`已复制 ${items.length} 条标注汇总。`);
+      await this.copyText(md,`已复制 ${items.length} 条标注汇总。`);
     };
     this.openSummaryModal({title,items,onJump:jump,onCopy:()=>void copy()});
   }
@@ -960,7 +980,7 @@ class Annotations extends Component{
     if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
-    if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}
+    if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       this.rememberStyle(spec);
       editor.replaceSelection(`${lead}==${target}==${formatAnnotation(spec)}${trail}`);
@@ -992,7 +1012,7 @@ class Annotations extends Component{
     if(!selected.trim()){new Notice('请先选中一段文字，或把光标放在已有标注上。');return;}
     if(/[\r\n]/.test(selected.trim())){new Notice('快速标注仅支持单行选中文字。');return;}
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
-    if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}
+    if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     const from=editor.getCursor('from'),to=editor.getCursor('to');
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;

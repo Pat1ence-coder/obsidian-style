@@ -12,6 +12,7 @@ class Decor extends Component{
       if(oldPath!==this.plugin.data.settings.decorImage)return;
       this.plugin.data.settings.decorImage=file.path;this.plugin.changed();this.refresh();
     }));
+    this.registerEvent(this.app.vault.on('create',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh();}));
     this.registerEvent(this.app.vault.on('delete',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh(file);}));
   }
   onunload(){this.el?.remove();this.el=null;}
@@ -33,7 +34,7 @@ class Decor extends Component{
   displaySettings(container,Setting){
     new Setting(container).setName('角落装饰图').setDesc('在窗口右下角显示一张笔记库内的图片，例如 assets/mascot.png；留空则不显示。不响应点击，不打印。')
       .addText(t=>t.setPlaceholder('assets/mascot.png').setValue(this.plugin.data.settings.decorImage||'').onChange(v=>{
-        this.plugin.data.settings.decorImage=v.trim().replace(/^\/+/,'');this.refresh();this.plugin.changed();
+        this.plugin.data.settings.decorImage=v.trim().replace(/^\/+/,'');this.refresh();this.plugin.library?.changed?.();this.plugin.changed();
       }));
   }
 }

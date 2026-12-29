@@ -20,12 +20,19 @@
 
   /* Text: monospace rhythm with warm amber inline code and links. */
   body:is(.theme-light,.theme-dark) :is(.markdown-preview-view,.markdown-source-view.mod-cm6) {letter-spacing: .005em;}
-  body:is(.theme-light,.theme-dark) .markdown-rendered :not(pre) > code,
-  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
+  body:is(.theme-light,.theme-dark) .markdown-rendered :not(pre) > code {
     color: rgb(var(--aw-warm));
     background: rgba(var(--aw-warm),.09);
     box-shadow: none;
     border-radius: 4px;
+  }
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code {
+    color: rgb(var(--aw-warm));
+    background: rgba(var(--aw-warm),.09);
+    box-shadow: none;
+  }
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code.cm-formatting {
+    color: rgba(var(--aw-warm),.55);
   }
   body:is(.theme-light,.theme-dark) .markdown-rendered mark {padding: .05em .22em;border-radius: 3px;}
   body:is(.theme-light,.theme-dark) .markdown-rendered pre {border: 1px solid var(--ds-border);background: var(--ds-code-bg);box-shadow: none;}
@@ -62,9 +69,10 @@
   :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :last-child {border-start-end-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :first-child {border-end-start-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :last-child {border-end-end-radius: var(--aw-table-inner-radius, 0px);}
-  /* Paint row hover on cells rather than the tr so rounded bottom corners never bleed square edges. */
+  /* Paint header & row hover on cells rather than tr so rounded corners never bleed square edges. */
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > thead > tr {background-color: transparent;}
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover {background-color: transparent;}
-  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > td {background-color: var(--table-row-background-hover);}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > :is(td,th) {background-color: var(--table-row-background-hover);}
   /* Live Preview selection outline: where it meets the table's own edge it lies exactly on the frame
      (flush on all four sides, the frame's 10px curve at the corners) instead of core's fixed reach,
      which overshot the 1px frame. Inside the table core's insets stay. */

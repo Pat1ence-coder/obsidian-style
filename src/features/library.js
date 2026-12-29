@@ -48,8 +48,9 @@ function extractImageFiles(list){
     if(!item)continue;
     const file=typeof item.getAsFile==='function'?item.getAsFile():item;
     if(!file)continue;
-    const ext=(file.name||'').includes('.')?file.name.split('.').pop():MIME_EXT[String(file.type||'').toLowerCase()];
-    if(L.isImage(ext)||/^image\//i.test(file.type||''))out.push(file);
+    const ext=(file.name||'').includes('.')?file.name.split('.').pop().toLowerCase():'';
+    const mimeExt=MIME_EXT[String(file.type||'').toLowerCase()]||'';
+    if(L.isImage(ext)||Boolean(mimeExt))out.push(file);
   }
   return out;
 }
@@ -70,7 +71,7 @@ class Library extends Component{
   constructor(plugin){
     super();this.plugin=plugin;this.app=plugin.app;
     this.cache=null;this.links=null;this.dims=new Map();this.palettes=new Map();
-    this.failed=new Set();this.queue=[];this.probing=new Set();this.active=0;this.timer=0;
+    this.failed=new Set();this.queue=[];this.probing=new Set();this.active=0;this.timer=0;this.stopped=false;
     this.lastMarkdownLeaf=null;
   }
   onload(){
@@ -92,9 +93,11 @@ class Library extends Component{
       if(counts(file)||counts(file,oldPath))this.changed();
     }));
     this.registerEvent(vault.on('modify',file=>{
+      if(!counts(file))return;
       this.failed.delete(file.path);
-      const had=this.dims.delete(file.path)||this.palettes.delete(file.path);
-      if(had)this.changed();
+      this.dims.delete(file.path);
+      this.palettes.delete(file.path);
+      this.changed();
     }));
     this.registerEvent(vault.on('delete',file=>{
       const lib=this.plugin.data?.library;
@@ -106,7 +109,7 @@ class Library extends Component{
     // Links settle after the vault index; "resolved" comes again after edits.
     this.registerEvent(this.app.metadataCache.on('resolved',()=>{this.links=null;this.changed();}));
   }
-  onunload(){window.clearTimeout(this.timer);this.queue=[];}
+  onunload(){this.stopped=true;window.clearTimeout(this.timer);this.timer=0;this.queue=[];}
   views(){return this.app.workspace.getLeavesOfType(VIEW).map(l=>l.view).filter(v=>v instanceof LibraryView);}
   changed(){
     this.cache=null;
@@ -164,6 +167,7 @@ class Library extends Component{
       img.crossOrigin='anonymous';
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
+        if(this.stopped)return;
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
@@ -345,7 +349,8 @@ class LibraryView extends ItemView{
     this.more.observe(this.moreEl);
     // A wider or narrower pane changes the number of columns; a pane shown again catches up.
     this.resize=new win.ResizeObserver(()=>{
-      if(this.stale&&this.mainEl.offsetParent!==null){this.stale=false;this.refresh();return;}
+      if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
+      if(this.stale){this.stale=false;this.refresh();return;}
       if(this.columns()!==this.cols.length)this.relayout();
     });
     this.resize.observe(this.mainEl);
@@ -389,13 +394,20 @@ class LibraryView extends ItemView{
     if(!this.gridEl)return;
     this.stale=false;
     const all=this.library.items(),needColor=this.filter.color!=='all';
+    // Reset stale tag/folder scope when its last image is untagged, moved, or deleted so narrow dropdowns never trap the view.
+    const sc=this.filter.scope;
+    if((sc.kind==='tag'&&sc.value&&!all.some(i=>i.tags.includes(sc.value)))
+      ||(sc.kind==='folder'&&sc.value&&!all.some(i=>i.folder===sc.value||i.folder.startsWith(sc.value+'/')))){
+      this.filter.scope={kind:'all',value:''};
+      this.saveState();
+    }
     const waiting=all.filter(i=>!this.library.failed.has(i.path)&&((this.filter.shape!=='all'&&!i.w)||(needColor&&!this.library.palettes.has(i.path))));
     if(waiting.length)this.library.probe(waiting,this.contentEl.ownerDocument,{needColor});
     const list=L.filterItems(all,this.filter,this.shuffleSeed);
     this.renderSide(all);
     this.countEl.textContent=list.length===all.length?`${all.length}`:`${list.length} / ${all.length}`;
     this.countEl.title=waiting.length?`正在读取剩余 ${waiting.length} 张图片的尺寸或主色`:'';
-    const key=this.filter.size+'\n'+this.shuffleSeed+'\n'+list.map(i=>i.path).join('\n');
+    const key=this.filter.size+'\n'+this.shuffleSeed+'\n'+list.map(i=>`${i.path}\t${i.mtime}\t${i.size}`).join('\n');
     if(force||key!==this.listKey){this.listKey=key;this.list=list;this.renderGrid();}
     else{this.list=list;for(const item of list){const card=this.cards.get(item.path);if(card)this.fillCard(card,item);}}
   }
@@ -514,9 +526,12 @@ class LibraryView extends ItemView{
     },120);
   }
   relayout(){
-    if(!this.gridEl)return;
+    if(!this.gridEl||!this.mainEl||this.mainEl.clientWidth<=0)return;
     const top=this.mainEl.scrollTop;
-    const shown=this.list.slice(0,this.shown);
+    const shown=this.list.slice(0,this.shown).map(item=>{
+      const d=this.library.dims.get(item.path);
+      return d&&(item.w!==d.w||item.h!==d.h)?{...item,w:d.w,h:d.h}:item;
+    });
     this.gridEl.empty();this.makeColumns();
     L.placeCards(shown,this.heights,this.colWidth,GAP).forEach((col,i)=>{const card=this.cards.get(shown[i].path);if(card)this.cols[col].appendChild(card);});
     this.mainEl.scrollTop=top;

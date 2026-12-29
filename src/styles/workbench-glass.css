@@ -134,9 +134,15 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 @container aw (max-width:960px) {
   .aw-view .aw-bento > :is(.aw-card-today,.aw-card-trend,.aw-day-slot,.aw-card-months) {grid-column: span 12;}
 }
+@container aw (max-width:860px) {
+  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(3,minmax(0,1fr));}
+}
 @container aw (max-width:640px) {
   .aw-view .aw-bento {gap: 14px;}
   .aw-view .aw-bento > .aw-kpi {grid-column: span 12;min-height: 0;}
+}
+@container aw (max-width:600px) {
+  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(2,minmax(0,1fr));}
 }
 
 @media (forced-colors:active) {

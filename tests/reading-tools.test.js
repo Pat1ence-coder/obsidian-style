@@ -547,7 +547,7 @@ test('typography auto-spacing, orphan prevention, static sidebars with narrow-dr
   // 1. CJK typography: text-autospace & text-wrap: pretty; code/math reset spacing.
   assert.match(snippet,/text-autospace:\s*normal;/);
   assert.match(snippet,/text-spacing-trim:\s*trim-start;/);
-  assert.match(snippet,/code,pre,kbd,mjx-container,\.math,\.cm-inline-code,\.HyperMD-codeblock,\.cm-hmd-frontmatter\)\s*\{\s*text-autospace:\s*no-autospace;/);
+  assert.match(snippet,/code,pre,kbd,mjx-container,\.math,\.cm-math,\.cm-inline-code,\.HyperMD-codeblock,\.cm-hmd-frontmatter\)\s*\{\s*text-autospace:\s*no-autospace;\s*text-spacing-trim:\s*space-all;/);
   assert.match(snippet,/body:not\(\.is-ios\) \.markdown-rendered :is\(p,li,blockquote,td,\.callout-content\):not\(\.no-cjk \*\) \{text-wrap: pretty;\}/,'header cells keep nowrap, so they are not in the pretty list');
   // 2. Static ribbon & sidebars: narrow-drag min-width guardrails stay; no edge-hover popout or layout push; zero backdrop blur or will-change.
   assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-sidedock:not\(\.is-sidedock-collapsed\) \{\s*min-width: 204px;/);
@@ -720,4 +720,129 @@ test('regression guards: reading memory survives top reopen, formatted & shifted
   // 6. TypingMotion re-schedules caret measurement on viewportChanged (scrolling cursor out & back).
   const tmSrc=fs.readFileSync(path.join(root,'src/features/typing-motion.js'),'utf8');
   assert.match(tmSrc,/update\.geometryChanged\|\|update\.viewportChanged\|\|update\.focusChanged/);
+});
+
+test('round-2 regression guards: single-equals targets, inline fence guard, modal single-submit, cross-file cursor, split-pane rewrite and ruler forgetPath',async()=>{
+  // 1. Single '=' inside highlight target works in annotation parser and ScrollRuler heading cleaner.
+  const eqDoc='公式 ==x = 1=={赋值} 与 ==$y = 2$=={方程}';
+  const eqItems=A.collectNoteAnnotations(eqDoc);
+  assert.equal(eqItems.length,2);
+  assert.equal(eqItems[0].target,'x = 1');assert.equal(eqItems[0].note,'赋值');
+  assert.equal(eqItems[1].target,'$y = 2$');assert.equal(eqItems[1].note,'方程');
+  const {cleanHeading}=loadModule('scroll-ruler.js',{obsidian:obsidianStub,'../core':require('../src/core')});
+  assert.equal(cleanHeading('## 推导 ==x = 1=={赋值}'),'推导 x = 1');
+
+  // 2. Inline triple-backtick code span at line start does not open a fenced code block.
+  const fenceDoc='```inline``` 正文 ==第一处=={可见}\n\n下一段 ==第二处=={也可见}';
+  const fenceItems=A.collectNoteAnnotations(fenceDoc);
+  assert.equal(fenceItems.length,2);
+  assert.deepEqual(fenceItems.map(x=>x.target),['第一处','第二处']);
+
+  // 3. plainTarget handles nested emphasis, titled Markdown links, escapes, and heading wikilinks.
+  assert.equal(A.plainTarget('**粗体 *斜体***'),'粗体 斜体');
+  assert.equal(A.plainTarget('*斜体 **粗体***'),'斜体 粗体');
+  assert.equal(A.plainTarget('foo_bar_baz'),'foo_bar_baz');
+  assert.equal(A.plainTarget('[链接](https://example.com "标题")'),'链接');
+  assert.equal(A.plainTarget('\\*字面星号\\*'),'*字面星号*');
+  assert.equal(A.plainTarget('[[Page#Section]]'),'Page > Section');
+
+  // 4. AnnotationModal submits only once on Enter / Ctrl+Enter and stops event propagation.
+  let submitCount=0;
+  const fdoc=fakeDocument();
+  const makeNode=()=>{
+    const listeners=[];
+    const node={
+      listeners,ownerDocument:fdoc,dataset:{},style:{setProperty(){},removeProperty(){}},
+      addEventListener(type,fn){listeners.push([type,fn]);},
+      createEl(){return makeNode();},
+      createDiv(){return makeNode();},
+      createSpan(){return makeNode();},
+      appendChild(){},replaceChildren(){},empty(){},addClass(){},
+      setAttribute(){},focus(){},select(){},
+      classList:{add(){},remove(){},toggle(){}},
+    };
+    return node;
+  };
+  const inputNode=makeNode();
+  const modalBase=class{
+    constructor(app){this.app=app;this.titleEl={setText(){}};this.contentEl=makeNode();this.modalEl=makeNode();}
+    setTitle(){}
+    close(){}
+  };
+  const settingStub=class{
+    setName(){return this;}
+    addText(fn){fn({inputEl:inputNode,setValue(){return this;},setPlaceholder(){return this;},onChange(){return this;}});return this;}
+    addToggle(fn){fn({setValue(){return this;},onChange(){return this;}});return this;}
+    addDropdown(fn){fn({addOption(){return this;},setValue(){return this;},onChange(){return this;}});return this;}
+    addButton(fn){fn({setButtonText(){return this;},setCta(){return this;},setWarning(){return this;},onClick(){return this;}});return this;}
+    addExtraButton(fn){fn({setIcon(){return this;},setTooltip(){return this;},onClick(){return this;}});return this;}
+  };
+  const {AnnotationModal}=loadModule('annotations.js',{
+    obsidian:{...obsidianStub,Modal:modalBase,Setting:settingStub,Notice:class{constructor(m){this.m=m;}}},
+    '@codemirror/view':{},'@codemirror/language':{},
+  });
+  const modal=new AnnotationModal({},{note:'批注',dir:'se',color:'blue',line:'solid',highlight:true},{title:'新建',action:'添加'},()=>{submitCount++;});
+  modal.onOpen();
+  let stopped=false;
+  const ev={key:'Enter',ctrlKey:true,metaKey:false,isComposing:false,preventDefault(){},stopPropagation(){stopped=true;}};
+  for(const [type,fn] of inputNode.listeners)if(type==='keydown')fn(ev);
+  for(const [type,fn] of modal.modalEl.listeners)if(type==='keydown')fn(ev);
+  assert.equal(submitCount,1,'re-entrancy guard prevents double submit');
+  assert.equal(stopped,true,'input keydown stops propagation to modalEl');
+
+  // 5. Leading/trailing '=' selection is rejected cleanly in add() and quickAdd().
+  const notices=[];
+  const annMod=loadModule('annotations.js',{
+    obsidian:{...obsidianStub,Notice:class{constructor(m){notices.push(m);}}},
+    '@codemirror/view':{},'@codemirror/language':{},
+  });
+  const ann=new annMod.Annotations({app:{workspace:{on(){}},vault:{}},data:{settings:{}}});
+  let opened=false;ann.openModal=()=>{opened=true;};ann.openQuickModal=()=>{opened=true;};
+  ann.add({getSelection:()=>'=开头'});
+  assert.equal(opened,false);assert.match(notices.at(-1),/不含 ==/);
+  ann.quickAdd({getSelection:()=>'结尾=',getCursor:()=>({line:0,ch:0}),getLine:()=>'结尾='});
+  assert.equal(opened,false);
+
+  // 6. Split-pane rewriteNoteItem prefers source leaf over preview leaf for the same file.
+  let sourceDoc='测试 ==锚点=={旧注|蓝}';
+  const sourceLeaf={view:{file:{path:'same.md'},getMode:()=>'source',editor:{
+    getValue:()=>sourceDoc,
+    offsetToPos:off=>({line:0,ch:off}),
+    replaceRange(rep,from,to){sourceDoc=sourceDoc.slice(0,from.ch)+rep+sourceDoc.slice(to.ch);},
+  }}};
+  const previewLeaf={view:{file:{path:'same.md'},getMode:()=>'preview',editor:{getValue(){throw Error('preview editor should not be used');}}}};
+  let vaultProcessCalled=false;
+  const splitAnn=new annMod.Annotations({
+    app:{workspace:{on(){},getLeavesOfType:()=>[previewLeaf,sourceLeaf]},vault:{async process(){vaultProcessCalled=true;}}},
+    data:{settings:{}},
+  });
+  const item=A.collectNoteAnnotations(sourceDoc)[0];
+  assert.equal(await splitAnn.rewriteNoteItem('same.md',item,'{新注|绿}'),true);
+  assert.equal(sourceDoc,'测试 ==锚点=={新注|绿}');
+  assert.equal(vaultProcessCalled,false);
+
+  // 7. ScrollRuler.forgetPath cancels pending memory writes for deleted files/folders.
+  const rf=rulerFixture();
+  let clearedTimer=false;
+  rf.ruler.plugin.saveReading=()=>{};
+  rf.entry.win.setTimeout=()=>99;
+  rf.entry.win.clearTimeout=id=>{if(id===99)clearedTimer=true;};
+  rf.entry.filePath='docs/a.md';
+  rf.entry.savedMemory={p:0.5,at:1};
+  rf.entry.resumeFraction=0.5;
+  rf.entry.resume.hidden=false;
+  rf.ruler.queueMemory(rf.entry,{p:0.6,at:2});
+  rf.ruler.forgetPath('docs');
+  assert.equal(clearedTimer,true);
+  assert.equal(rf.entry.pendingMemory,null);
+  assert.equal(rf.entry.savedMemory,null);
+  assert.equal(rf.entry.resume.hidden,true);
+
+  // 8. Round-2 CSS guards for annotations & scroll ruler.
+  const pluginCss=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
+  assert.match(pluginCss,/--aw-ac-hover-bg: color-mix\(/);
+  assert.match(pluginCss,/--aw-annot-nudge: 0px !important;/);
+  assert.match(pluginCss,/\.callout:not\(\[data-callout="table"\]\):has\(\.aw-annot\),[\s\S]*?\{overflow: visible;\}/);
+  assert.match(pluginCss,/body\.theme-dark \.aw-ruler \.aw-ruler-hmark\.is-current/);
+  assert.match(pluginCss,/\.aw-has-right-margin-annot \.aw-ruler:not\(\.is-dragging\) \.aw-ruler-label/);
 });

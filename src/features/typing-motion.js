@@ -102,7 +102,9 @@ class TypingMotion extends Component{
         this.prevY=0;
         this.prevH=0;
         this.idleTimer=null;
+        this.idleWin=null;
         this.rafId=null;
+        this.rafWin=null;
         this.pendingAnimate=false;
         this.destroyed=false;
         this.mql=this.win.matchMedia?.('(prefers-reduced-motion: reduce)')||null;
@@ -122,11 +124,26 @@ class TypingMotion extends Component{
         host.instances.add(this);
         this.schedule(false);
       }
+      docOf(){return this.view.dom?.ownerDocument||this.doc;}
+      winOf(){return this.docOf()?.defaultView||globalThis;}
+      syncWindow(){
+        const doc=this.docOf(),win=doc?.defaultView||globalThis;
+        if(doc===this.doc&&win===this.win)return win;
+        this.mql?.removeEventListener?.('change',this.onReduced);
+        this.doc=doc;this.win=win;
+        this.mql=win.matchMedia?.('(prefers-reduced-motion: reduce)')||null;
+        this.mql?.addEventListener?.('change',this.onReduced);
+        return win;
+      }
       ensureCaret(){
-        if(this.caret)return this.caret;
-        const scroller=this.view.scrollDOM;
-        if(!scroller||typeof this.doc?.createElement!=='function')return null;
-        const el=this.doc.createElement('div');
+        const scroller=this.view.scrollDOM,doc=this.docOf();
+        if(this.caret&&this.caret.ownerDocument===doc){
+          if(scroller&&this.caret.parentNode!==scroller)scroller.appendChild(this.caret);
+          return this.caret;
+        }
+        this.caret?.remove?.();this.caret=null;
+        if(!scroller||typeof doc?.createElement!=='function')return null;
+        const el=doc.createElement('div');
         el.className='aw-caret';
         el.setAttribute?.('aria-hidden','true');
         scroller.appendChild(el);
@@ -134,14 +151,16 @@ class TypingMotion extends Component{
         return el;
       }
       clearIdle(){
-        if(this.idleTimer!=null){this.win.clearTimeout?.(this.idleTimer);this.idleTimer=null;}
+        if(this.idleTimer!=null){(this.idleWin||this.winOf()).clearTimeout?.(this.idleTimer);this.idleTimer=null;this.idleWin=null;}
       }
       resetIdle(){
         this.clearIdle();
         this.caret?.classList?.remove?.('is-idle');
-        if(typeof this.win.setTimeout==='function'){
-          this.idleTimer=this.win.setTimeout(()=>{
-            this.idleTimer=null;
+        const win=this.winOf();
+        if(typeof win.setTimeout==='function'){
+          this.idleWin=win;
+          this.idleTimer=win.setTimeout(()=>{
+            this.idleTimer=null;this.idleWin=null;
             if(!this.destroyed&&this.hasPos)this.caret?.classList?.add?.('is-idle');
           },IDLE_MS);
         }
@@ -155,6 +174,7 @@ class TypingMotion extends Component{
         }
       }
       canActivate(){
+        this.syncWindow();
         const sel=this.view.state?.selection;
         return shouldActivate({
           enabled:host.enabled(),
@@ -211,14 +231,15 @@ class TypingMotion extends Component{
           return;
         }
         if(this.rafId!=null)return;
-        const raf=this.win.requestAnimationFrame;
-        if(typeof raf==='function'){
-          this.rafId=raf(()=>{this.rafId=null;write(read(this.view));});
+        const win=this.winOf();
+        if(typeof win.requestAnimationFrame==='function'){
+          this.rafWin=win;
+          this.rafId=win.requestAnimationFrame(()=>{this.rafId=null;this.rafWin=null;write(read(this.view));});
         }else write(read(this.view));
       }
       destroy(){
         this.destroyed=true;
-        if(this.rafId!=null){this.win.cancelAnimationFrame?.(this.rafId);this.rafId=null;}
+        if(this.rafId!=null){(this.rafWin||this.winOf()).cancelAnimationFrame?.(this.rafId);this.rafId=null;this.rafWin=null;}
         this.hide();
         this.mql?.removeEventListener?.('change',this.onReduced);
         const content=this.view.contentDOM;

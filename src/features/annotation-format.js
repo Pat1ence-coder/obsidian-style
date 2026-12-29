@@ -55,7 +55,8 @@ function parseBody(body){
 // Braces, with up to 80 characters of note and room for a few options.
 const BODY='[^{}\\n]{1,120}';
 const NOTE=new RegExp(`^\\{(${BODY})\\}`);
-const SOURCE=new RegExp(`==([^=\\n]+)==\\{(${BODY})\\}`,'g');
+// Allow single "=" inside ==target== (e.g. equations, query params) while rejecting "==".
+const SOURCE=new RegExp(`==((?:[^=\\n]|=(?!=))+)==\\{(${BODY})\\}`,'g');
 
 // Reading view: the text that follows a rendered <mark>.
 function parseAnnotation(text) {
@@ -153,8 +154,8 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
       if(new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(raw))fence=null;
       continue;
     }
-    const open=/^\s*(`{3,}|~{3,})/.exec(raw);
-    if(open){fence=open[1];continue;}
+    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(raw);
+    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence=open[1];continue;}
     if(/^\s*\$\$\s*$/.test(raw)){mathBlock=!mathBlock;continue;}
     if(mathBlock)continue;
     for(const a of findAnnotations(maskVerbatimInLine(raw),0)){
@@ -170,19 +171,31 @@ function plainTarget(raw){
     .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
-    return bar>=0?clean.slice(bar+1):clean;
+    if(bar>=0)return clean.slice(bar+1);
+    const hash=clean.indexOf('#');
+    if(hash===0)return clean.slice(1).replace(/#/g,' > ');
+    if(hash>0)return clean.slice(0,hash)+' > '+clean.slice(hash+1).replace(/#/g,' > ');
+    return clean;
   });
   for(let prev='';prev!==text;){
     prev=text;
-    text=text.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*\)/g,'$1');
+    text=text.replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g,'$1');
+  }
+  const escapes=[];
+  text=text.replace(/\\([\\`*_{}[\]()#+\-.!~|])/g,(_m,ch)=>`\u0001${escapes.push(ch)-1}\u0001`);
+  for(let prev='';prev!==text;){
+    prev=text;
+    text=text
+      .replace(/\*\*\*([^*]+?)\*\*\*/g,'$1')
+      .replace(/(?<!\*)\*\*(?!\*)(?=\S)([^*]*?\S)\*\*/g,'$1')
+      .replace(/(?<!\*)\*(?!\*)(?=\S)([^*]*?\S)\*/g,'$1')
+      .replace(/___([^_]+?)___/g,'$1')
+      .replace(/(^|[^A-Za-z0-9_])__(?!_)(?=\S)([^_]*?\S)__(?![A-Za-z0-9])/g,'$1$2')
+      .replace(/(^|[^A-Za-z0-9_])_(?!_)(?=\S)([^_]*?\S)_(?![A-Za-z0-9])/g,'$1$2')
+      .replace(/~~([^~]+?)~~/g,'$1');
   }
   return text
-    .replace(/\*\*\*([^*]+)\*\*\*/g,'$1')
-    .replace(/\*\*([^*]+)\*\*/g,'$1')
-    .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1$2')
-    .replace(/__([^_]+)__/g,'$1')
-    .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
-    .replace(/~~([^~]+)~~/g,'$1')
+    .replace(/\u0001(\d+)\u0001/g,(_m,i)=>escapes[Number(i)]??'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
 }
 const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;

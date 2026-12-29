@@ -67,32 +67,32 @@
 /* -------------------------------------------------------------------------- */
 /* 2. Native macOS translucent window (single-tint anti-ghosting glass)       */
 /* -------------------------------------------------------------------------- */
-body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
-  --aw-trans-shell: rgba(255,255,255,.05);
-  --aw-trans-control: rgba(255,255,255,.22);
-  --aw-trans-rim: rgba(255,255,255,.72);
-  --aw-trans-edge: color-mix(in srgb, var(--ds-text) 12%, transparent);
-  --aw-trans-line: rgba(0,0,0,.065);
-  --workspace-background-translucent: rgba(255,255,255,.005);
-  --titlebar-background: transparent;
-  --titlebar-background-focused: transparent;
-  --divider-color: transparent;
-  background: transparent !important;
-}
-body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
-body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
-
-body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
-  --aw-trans-shell: rgba(20,20,20,.05);
-  --aw-trans-control: rgba(255,255,255,.08);
-  --aw-trans-rim: rgba(255,255,255,.14);
-  --aw-trans-line: rgba(255,255,255,.07);
-  --workspace-background-translucent: rgba(20,20,20,.005);
-}
-body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
-body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
-
 @media screen {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
+    --aw-trans-shell: rgba(255,255,255,.05);
+    --aw-trans-control: rgba(255,255,255,.22);
+    --aw-trans-rim: rgba(255,255,255,.72);
+    --aw-trans-edge: color-mix(in srgb, var(--ds-text) 12%, transparent);
+    --aw-trans-line: rgba(0,0,0,.065);
+    --workspace-background-translucent: rgba(255,255,255,.005);
+    --titlebar-background: transparent;
+    --titlebar-background-focused: transparent;
+    --divider-color: transparent;
+    background: transparent !important;
+  }
+  body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
+  body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
+
+  body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
+    --aw-trans-shell: rgba(20,20,20,.05);
+    --aw-trans-control: rgba(255,255,255,.08);
+    --aw-trans-rim: rgba(255,255,255,.14);
+    --aw-trans-line: rgba(255,255,255,.07);
+    --workspace-background-translucent: rgba(20,20,20,.005);
+  }
+  body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
+  body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
+
   #startup-snapshot ~ .app-container {opacity: 0;}
 
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :is(.app-container,.workspace) {
@@ -100,7 +100,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   }
   /* Paint the single thin tint once on top-level splits and ribbon only. */
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon) {
     background: var(--aw-trans-shell) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-split.mod-root {
@@ -132,8 +132,13 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
     background: var(--ds-paper) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {
     background: var(--ds-bg) !important;
+    box-shadow: none !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header.is-active {
+    background: var(--ds-paper) !important;
+    box-shadow: none !important;
   }
   body.is-translucent:has(.workspace-leaf.mod-active .workspace-leaf-content[data-type="webviewer"]) .workspace-split.mod-left-split {
     background: var(--ds-bg) !important;
@@ -200,7 +205,8 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     background: var(--ds-bg) !important;
     color: var(--ds-text) !important;
   }
-  body:is(.is-popout-window,.is-popout-modal) :is(.app-container,.workspace) {background: var(--ds-bg) !important;}
+  body:is(.is-popout-window,.is-popout-modal) .app-container,
+  body:is(.is-popout-window,.is-popout-modal):is(:not(.aw-glass),.is-translucent,.is-popout-modal) .workspace {background: var(--ds-bg) !important;}
   body.is-popout-modal .titlebar {background: transparent !important;}
 }
 
@@ -213,7 +219,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     background: var(--ds-bg) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.workspace-sidedock-vault-profile) {
     background: var(--ds-bg) !important;
   }
 }

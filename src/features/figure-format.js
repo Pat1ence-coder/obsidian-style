@@ -21,6 +21,17 @@ function parseMdAlt(alt) {
   const m=/^(.*)\|(\d+)(?:x\d+)?$/.exec(alt);
   return m?{alt:m[1],width:Number(m[2])||null}:{alt,width:null};
 }
+function findCloseBracket(s, start) {
+  let depth=0;
+  for(let i=start;i<s.length;i++){
+    const c=s[i];
+    if(c==='\r'||c==='\n')return -1;
+    if(c==='\\'){i++;continue;}
+    if(c==='[')depth++;
+    else if(c===']'){if(depth===0)return i;depth--;}
+  }
+  return -1;
+}
 // Scan Markdown/Wikilink image embeds in order, supporting wikilink aliases (|alt|width)
 // and balanced parentheses or angle brackets in Markdown destinations.
 function imagesIn(text) {
@@ -37,8 +48,8 @@ function imagesIn(text) {
       }
       i=at+2;continue;
     }
-    const closeBracket=s.indexOf(']',at+2);
-    if(closeBracket<0||s[closeBracket+1]!=='('||/[\r\n]/.test(s.slice(at+2,closeBracket))){i=at+2;continue;}
+    const closeBracket=findCloseBracket(s,at+2);
+    if(closeBracket<0||s[closeBracket+1]!=='('){i=at+2;continue;}
     let j=closeBracket+2,closeParen=-1;
     if(s[j]==='<'){
       const closeAngle=s.indexOf('>',j+1);
@@ -77,7 +88,7 @@ function replaceWidth(embed, width) {
     if(!parsed)return embed;
     return `![[${parsed.target}${parsed.alias?'|'+parsed.alias:''}${size}]]`;
   }
-  const closeBracket=embed.indexOf(']',2);
+  const closeBracket=findCloseBracket(embed,2);
   if(closeBracket<0)return embed;
   const {alt}=parseMdAlt(embed.slice(2,closeBracket));
   return `![${alt}${size}]${embed.slice(closeBracket+1)}`;

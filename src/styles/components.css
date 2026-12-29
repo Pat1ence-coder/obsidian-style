@@ -51,23 +51,23 @@ body {
 .markdown-rendered blockquote:not(.callout) > :last-child {margin-bottom: 0;}
 .callout-content > :last-child {margin-bottom: 0;}
 /* Callout families map onto the companion hues; dark mode lifts them automatically. */
-.callout[data-callout] {--callout-color: var(--ds-tone-accent);}
-.callout:is([data-callout="abstract"],[data-callout="summary"],[data-callout="tldr"],[data-callout="example"]) {--callout-color: var(--ds-tone-3);}
-.callout:is([data-callout="info"],[data-callout="todo"]) {--callout-color: var(--ds-tone-1);}
-.callout:is([data-callout="tip"],[data-callout="hint"],[data-callout="important"],[data-callout="success"],[data-callout="check"],[data-callout="done"]) {--callout-color: var(--ds-tone-2);}
-.callout:is([data-callout="question"],[data-callout="help"],[data-callout="faq"],[data-callout="warning"],[data-callout="caution"],[data-callout="attention"]) {--callout-color: var(--ds-tone-4);}
-.callout:is([data-callout="failure"],[data-callout="fail"],[data-callout="missing"],[data-callout="danger"],[data-callout="error"],[data-callout="bug"]) {--callout-color: var(--ds-tone-5);}
-.callout:is([data-callout="quote"],[data-callout="cite"]) {--callout-color: var(--ds-tone-neutral);}
+.callout[data-callout] {--callout-color: rgb(var(--ds-tone-accent));}
+.callout:is([data-callout="abstract"],[data-callout="summary"],[data-callout="tldr"],[data-callout="example"]) {--callout-color: rgb(var(--ds-tone-3));}
+.callout:is([data-callout="info"],[data-callout="todo"]) {--callout-color: rgb(var(--ds-tone-1));}
+.callout:is([data-callout="tip"],[data-callout="hint"],[data-callout="important"],[data-callout="success"],[data-callout="check"],[data-callout="done"]) {--callout-color: rgb(var(--ds-tone-2));}
+.callout:is([data-callout="question"],[data-callout="help"],[data-callout="faq"],[data-callout="warning"],[data-callout="caution"],[data-callout="attention"]) {--callout-color: rgb(var(--ds-tone-4));}
+.callout:is([data-callout="failure"],[data-callout="fail"],[data-callout="missing"],[data-callout="danger"],[data-callout="error"],[data-callout="bug"]) {--callout-color: rgb(var(--ds-tone-5));}
+.callout:is([data-callout="quote"],[data-callout="cite"]) {--callout-color: rgb(var(--ds-tone-neutral));}
 /* A tinted pane with a bright top rim: the dashboard card, translated to documents.
    Figure and table callouts are excluded so neither light nor dark rim shadows leak onto them. */
 :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {
-  background: linear-gradient(140deg, rgba(var(--callout-color),.085), rgba(var(--callout-color),.025) 70%);
-  border: 1px solid rgba(var(--callout-color),.17);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--callout-color) 8.5%, transparent), color-mix(in srgb, var(--callout-color) 2.5%, transparent) 70%);
+  border: 1px solid color-mix(in srgb, var(--callout-color) 17%, transparent);
   border-radius: var(--ds-radius-content);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
 }
 body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {box-shadow: inset 0 1px 0 rgba(255,255,255,.04);}
-:is(.markdown-rendered,.markdown-source-view) .callout-title {color: rgb(var(--callout-color));}
+:is(.markdown-rendered,.markdown-source-view) .callout-title {color: var(--callout-color);}
 :is(.markdown-rendered,.markdown-source-view) .callout-content {color: var(--ds-text);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.tag,.cm-hashtag) {font-family: var(--ds-font-numeric);font-size: .82em;}
 :is(.markdown-rendered,.markdown-source-view) table {
@@ -105,7 +105,7 @@ body .markdown-source-view.mod-cm6 .cm-table-widget :is(th,td) > .table-cell-wra
 body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {min-width:100%;width:fit-content;}
 .markdown-rendered pre {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);border:1px solid var(--ds-border);border-radius:var(--ds-radius-content);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--ds-tone-accent),.035),rgba(var(--ds-tone-accent),0) 60%),var(--ds-code-bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
-.markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
+.markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:.875em;border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
 .markdown-rendered hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);margin:1.8em 0;}
 /* Do not change math fonts; CHTML glyph metrics and baselines stay native. */
 :is(.markdown-rendered,.markdown-source-view) .math-block {min-width:0;max-width:100%;}

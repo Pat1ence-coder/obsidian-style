@@ -40,11 +40,13 @@ body:is(.theme-light,.theme-dark) .aw-ruler.is-idle {display: none;}
 .aw-ruler-tick.is-major {width: 11px;background: rgba(var(--ds-ink-rgb,0,0,0),.2);}
 /* When real heading marks exist, keep background ticks quiet and uniform so headings read cleanly. */
 .aw-ruler.has-headings .aw-ruler-tick.is-major {width: 5px;background: rgba(var(--ds-ink-rgb,0,0,0),.1);}
-.aw-ruler-tick.is-near {background: rgba(var(--ds-tone-accent,72,86,175),.48);}
+.aw-ruler .aw-ruler-tick.is-near,
+.aw-ruler.has-headings .aw-ruler-tick.is-major.is-near {background: rgba(var(--ds-tone-accent,72,86,175),.48);}
 body.theme-dark .aw-ruler-tick {background: rgba(255,255,255,.11);}
 body.theme-dark .aw-ruler-tick.is-major {background: rgba(255,255,255,.24);}
 body.theme-dark .aw-ruler.has-headings .aw-ruler-tick.is-major {width: 5px;background: rgba(255,255,255,.11);}
-body.theme-dark .aw-ruler-tick.is-near {background: rgba(var(--ds-tone-accent,132,146,228),.62);}
+body.theme-dark .aw-ruler .aw-ruler-tick.is-near,
+body.theme-dark .aw-ruler.has-headings .aw-ruler-tick.is-major.is-near {background: rgba(var(--ds-tone-accent,132,146,228),.62);}
 
 /* Independent heading marks on the rail: always visible regardless of margin width, sized by level,
    with the active section highlighted in the accent colour. */
@@ -75,7 +77,9 @@ body.theme-dark .aw-ruler-hmark.is-level-4 {background: rgba(255,255,255,.26);}
 body.theme-dark .aw-ruler-hmark:is(.is-level-5,.is-level-6) {background: rgba(255,255,255,.22);}
 body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-ruler-hmark.is-current,
-.aw-ruler-hmark:hover {
+.aw-ruler-hmark:hover,
+body.theme-dark .aw-ruler .aw-ruler-hmark.is-current,
+body.theme-dark .aw-ruler .aw-ruler-hmark:hover {
   z-index: 2;
   width: 20px;
   height: 2px;
@@ -152,9 +156,11 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 /* The dot's number gives way when the dot sits on a heading's name, on narrow panes at rest, or while the dense outline card is open. */
 .aw-ruler.is-on-heading:not(.is-compact) .aw-ruler-label,
 .aw-ruler.is-compact:not(.is-dragging) .aw-ruler-label,
+.aw-has-right-margin-annot .aw-ruler:not(.is-dragging) .aw-ruler-label,
 .aw-ruler.is-compact.is-on-heading:is(:hover,.is-dragging) .aw-ruler-label,
 .aw-ruler.is-dense:is(:hover,.is-dragging) .aw-ruler-label {visibility: hidden;}
-.aw-ruler.is-compact.is-dragging .aw-ruler-label {
+.aw-ruler.is-compact.is-dragging .aw-ruler-label,
+.aw-has-right-margin-annot .aw-ruler.is-dragging .aw-ruler-label {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--ds-paper, var(--background-primary));

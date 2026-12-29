@@ -5,7 +5,7 @@
    (bold = card title, inline code = small tag); a closing paragraph is the footnote.
    [!diagram|rows] stacks the cards as full-width rows. */
 :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"] {
-  --callout-color: var(--ds-tone-neutral);
+  --callout-color: rgb(var(--ds-tone-neutral));
   padding: 18px 22px 20px;
   border: 1px solid var(--ds-border);
   border-radius: 16px;

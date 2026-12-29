@@ -139,6 +139,7 @@ class WorkbenchPlugin extends Plugin {
         else if(file.path){
           for(const p of Object.keys(this.data.records))if(p===file.path||p.startsWith(file.path+'/'))Core.retractEmptyNewNote(this.data,p,today);
         }
+        this.scrollRuler?.forgetPath?.(file.path);
         if(this.data.reading){
           for(const p of Object.keys(this.data.reading))if(p===file.path||p.startsWith(file.path+'/'))delete this.data.reading[p];
         }
@@ -252,13 +253,14 @@ class WorkbenchPlugin extends Plugin {
     if(this.stopped || !this.app.workspace.getLeavesOfType(VIEW).length)return;
     if(!this.refreshTimer)this.refreshTimer=setTimeout(()=>{
       this.refreshTimer=null; if(this.stopped)return;
-      for(const leaf of this.app.workspace.getLeavesOfType(VIEW))leaf.view.refresh();
+      for(const leaf of this.app.workspace.getLeavesOfType(VIEW))leaf.view?.refresh?.();
     },1500);
   }
   async openWorkbench(){
     try {
       let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];
       if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:VIEW,active:true});}
+      else if(!(leaf.view instanceof WorkbenchView)){await leaf.setViewState({type:VIEW,active:true});}
       await this.app.workspace.revealLeaf(leaf);
     }catch(error){new Notice('工作台打开失败，请尝试重新启用插件。');console.error(error);}
   }
@@ -1672,7 +1674,7 @@ class FolderNotes extends Component {
   }
   onload() {
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
-    for(const type of ['file-explorer','markdown']) for(const leaf of this.app.workspace.getLeavesOfType(type))this.attachDocument(leaf.view.containerEl?.ownerDocument);
+    for(const type of ['file-explorer','markdown']) for(const leaf of this.app.workspace.getLeavesOfType(type))this.attachDocument(leaf.view?.containerEl?.ownerDocument);
     this.hookNativeCommand();
     this.app.workspace.onLayoutReady(()=>{if(!this.stopped)this.hookNativeCommand();});
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
@@ -2003,6 +2005,17 @@ function parseMdAlt(alt) {
   const m=/^(.*)\|(\d+)(?:x\d+)?$/.exec(alt);
   return m?{alt:m[1],width:Number(m[2])||null}:{alt,width:null};
 }
+function findCloseBracket(s, start) {
+  let depth=0;
+  for(let i=start;i<s.length;i++){
+    const c=s[i];
+    if(c==='\r'||c==='\n')return -1;
+    if(c==='\\'){i++;continue;}
+    if(c==='[')depth++;
+    else if(c===']'){if(depth===0)return i;depth--;}
+  }
+  return -1;
+}
 // Scan Markdown/Wikilink image embeds in order, supporting wikilink aliases (|alt|width)
 // and balanced parentheses or angle brackets in Markdown destinations.
 function imagesIn(text) {
@@ -2019,8 +2032,8 @@ function imagesIn(text) {
       }
       i=at+2;continue;
     }
-    const closeBracket=s.indexOf(']',at+2);
-    if(closeBracket<0||s[closeBracket+1]!=='('||/[\r\n]/.test(s.slice(at+2,closeBracket))){i=at+2;continue;}
+    const closeBracket=findCloseBracket(s,at+2);
+    if(closeBracket<0||s[closeBracket+1]!=='('){i=at+2;continue;}
     let j=closeBracket+2,closeParen=-1;
     if(s[j]==='<'){
       const closeAngle=s.indexOf('>',j+1);
@@ -2059,7 +2072,7 @@ function replaceWidth(embed, width) {
     if(!parsed)return embed;
     return `![[${parsed.target}${parsed.alias?'|'+parsed.alias:''}${size}]]`;
   }
-  const closeBracket=embed.indexOf(']',2);
+  const closeBracket=findCloseBracket(embed,2);
   if(closeBracket<0)return embed;
   const {alt}=parseMdAlt(embed.slice(2,closeBracket));
   return `![${alt}${size}]${embed.slice(closeBracket+1)}`;
@@ -2291,6 +2304,9 @@ class FigureTools extends Component {
   constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;}
   onload(){
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
+    const attachAll=()=>this.app.workspace.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
+    attachAll();
+    this.app.workspace.onLayoutReady?.(attachAll);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>{
       const owner=this.documents.get(win.document);
@@ -2298,7 +2314,15 @@ class FigureTools extends Component {
     }));
     this.plugin.registerMarkdownPostProcessor((el,ctx)=>this.process(el,ctx));
   }
-  onunload(){this.endGesture();this.documents.clear();}
+  onunload(){
+    this.endGesture();
+    for(const doc of this.documents.keys()){
+      doc.querySelectorAll?.('.aw-figure-bar,.aw-figure-grip,.aw-figure-resize,.aw-figure-outline,.aw-figure-ghost')?.forEach(el=>el.remove());
+      doc.querySelectorAll?.('.aw-figure-editable')?.forEach(el=>el.classList.remove('aw-figure-editable','aw-figure-resizing','aw-figure-moving'));
+    }
+    this.documents.clear();
+    this.decorated=new WeakSet();
+  }
   enabled(){return this.plugin.data.settings.figureTools!==false;}
   attachDocument(doc){
     if(!doc||this.documents.has(doc))return;
@@ -2328,7 +2352,7 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
     if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
       syncCaption(figure);syncPressed(figure);return;
     }
@@ -2725,19 +2749,19 @@ function editorExtension(){
 // The add / edit dialog: note, live preview, position (3×3 around the text), colour, highlight, line.
 class AnnotationModal extends Modal{
   constructor(app,spec,{title,action,onRemove}={},submit){
-    super(app);this.spec={...Format.DEFAULTS,...spec};this.title=title;this.action=action;this.onRemove=onRemove;this.submit=submit;
+    super(app);this.spec={...Format.DEFAULTS,...spec};this.title=title;this.action=action;this.onRemove=onRemove;this.submit=submit;this.submitted=false;
   }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
     this.setTitle(this.title);el.addClass('aw-annot-modal');
     this.modalEl?.addEventListener?.('keydown',event=>{
-      if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done();}
+      if((event.metaKey||event.ctrlKey)&&event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();this.done();}
     });
     let renderPreview=()=>{};
     new Setting(el).setName('笔记').addText(t=>{
       t.setPlaceholder('输入标注…').setValue(this.spec.note||'').onChange(v=>{this.spec.note=v;renderPreview();});
       t.inputEl.maxLength=Format.MAX_NOTE;this.noteInput=t.inputEl;
-      t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done();}});
+      t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();event.stopPropagation();this.done();}});
     });
     const preview=el.createDiv({cls:'aw-annot-preview'}),lineEl=preview.createSpan({cls:'aw-annot-preview-line'});
     renderPreview=()=>{
@@ -2781,7 +2805,11 @@ class AnnotationModal extends Modal{
     const footer=new Setting(el);
     if(typeof this.onRemove==='function'){
       footer.addButton(b=>{
-        b.setButtonText('删除标注').onClick(()=>{try{this.onRemove();this.close();}catch(error){new Notice(error?.message||'删除标注失败。');}});
+        b.setButtonText('删除标注').onClick(()=>{
+          if(this.submitted)return;
+          this.submitted=true;
+          try{this.onRemove();this.close();}catch(error){this.submitted=false;new Notice(error?.message||'删除标注失败。');}
+        });
         b.buttonEl?.classList?.add?.('mod-warning');
       });
     }
@@ -2790,8 +2818,10 @@ class AnnotationModal extends Modal{
     doc.defaultView?.setTimeout(()=>this.noteInput?.focus(),0);
   }
   done(){
+    if(this.submitted)return;
     if(!String(this.spec.note||'').trim()){new Notice('请填写标注内容。');this.noteInput?.focus();return;}
-    try{this.submit(this.spec);this.close();}catch(error){new Notice(error?.message||'标注没有写入。');}
+    this.submitted=true;
+    try{this.submit(this.spec);this.close();}catch(error){this.submitted=false;new Notice(error?.message||'标注没有写入。');}
   }
   onClose(){this.contentEl.empty();}
 }
@@ -2799,7 +2829,7 @@ class AnnotationModal extends Modal{
 // Lightweight single-line quick annotation modal: Enter submits immediately with the last chosen style.
 class QuickAnnotationModal extends Modal{
   constructor(app,target,spec,submit){
-    super(app);this.targetText=target;this.spec={...Format.DEFAULTS,...spec};this.submit=submit;
+    super(app);this.targetText=target;this.spec={...Format.DEFAULTS,...spec};this.submit=submit;this.submitted=false;
   }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
@@ -2811,7 +2841,7 @@ class QuickAnnotationModal extends Modal{
       t.setPlaceholder('输入标注，回车完成…').setValue(this.spec.note||'').onChange(v=>{this.spec.note=v;});
       t.inputEl.maxLength=Format.MAX_NOTE;this.noteInput=t.inputEl;
       t.inputEl.addEventListener('keydown',event=>{
-        if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();this.done();}
+        if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229){event.preventDefault();event.stopPropagation();this.done();}
       });
     });
     new Setting(el)
@@ -2820,11 +2850,13 @@ class QuickAnnotationModal extends Modal{
     doc.defaultView?.setTimeout(()=>{this.noteInput?.focus();this.noteInput?.select?.();},0);
   }
   done(){
+    if(this.submitted)return;
     if(!String(this.spec.note||'').trim()){new Notice('请填写标注内容。');this.noteInput?.focus();return;}
+    this.submitted=true;
     try{
-      if(this.submit(this.spec)===false){new Notice('笔记内容已变化，请重新选中文字后再试。');return;}
+      if(this.submit(this.spec)===false){this.submitted=false;new Notice('笔记内容已变化，请重新选中文字后再试。');return;}
       this.close();
-    }catch(error){new Notice(error?.message||'标注没有写入。');}
+    }catch(error){this.submitted=false;new Notice(error?.message||'标注没有写入。');}
   }
   onClose(){this.noteInput=null;this.contentEl.empty();}
 }
@@ -2937,10 +2969,15 @@ class Annotations extends Component{
     this.documents=new Map();this.noteMeta=new WeakMap();this.marginStates=new Map();
     this.recall=false;this.lastStyle=null;this.lastMarkdownLeaf=null;this.readingCursor=new WeakMap();
     this.vaultIndex=new Center.VaultAnnotationIndex(f=>this.app.vault.cachedRead(f));
-    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.scrollFrames=new Map();
+    this.vaultReady=false;this.vaultPromise=null;this.centerTimer=0;this.centerSeq=0;this.viewportSeq=0;this.scrollFrames=new Map();
   }
   onload(){
-    this.attachDocument(this.app?.workspace?.containerEl?.ownerDocument);
+    const attachAll=()=>{
+      this.attachDocument(this.app?.workspace?.containerEl?.ownerDocument);
+      this.app?.workspace?.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
+    };
+    attachAll();
+    this.app?.workspace?.onLayoutReady?.(attachAll);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win?.document)));
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>{
       const doc=win?.document,owner=this.documents.get(doc);
@@ -2953,15 +2990,20 @@ class Annotations extends Component{
       if(MarkdownView&&leaf?.view instanceof MarkdownView)this.lastMarkdownLeaf=leaf;
       this.scheduleCenterSync(true);
     }));
-    this.registerEvent(this.app.workspace.on('file-open',()=>this.scheduleCenterSync(true)));
+    this.registerEvent(this.app.workspace.on('file-open',()=>{
+      const view=this.activeMarkdownView();
+      if(view)this.readingCursor.delete(view);
+      this.scheduleCenterSync(true);
+    }));
     this.registerEvent(this.app.workspace.on('editor-change',()=>this.scheduleCenterSync()));
     const vault=this.app?.vault;
+    const indexing=()=>Boolean(this.vaultReady||this.vaultPromise);
     if(typeof vault?.on==='function'){
-      this.registerEvent(vault.on('create',file=>{if(this.isMdFile(file)&&this.vaultReady)void this.updateVaultFile(file);}));
-      this.registerEvent(vault.on('modify',file=>{if(this.isMdFile(file)){if(this.vaultReady)void this.updateVaultFile(file);this.scheduleCenterSync();}}));
-      this.registerEvent(vault.on('delete',file=>{if(file?.path&&this.vaultReady){this.vaultIndex.remove(file.path);this.pushVaultToCenters();}}));
+      this.registerEvent(vault.on('create',file=>{if(this.isMdFile(file)&&indexing())void this.updateVaultFile(file);}));
+      this.registerEvent(vault.on('modify',file=>{if(this.isMdFile(file)){if(indexing())void this.updateVaultFile(file);this.scheduleCenterSync();}}));
+      this.registerEvent(vault.on('delete',file=>{if(file?.path&&indexing()){this.vaultIndex.remove(file.path);this.pushVaultToCenters();}}));
       this.registerEvent(vault.on('rename',(file,oldPath)=>{
-        if(this.vaultReady){
+        if(indexing()){
           if(this.isMdFile(file))this.vaultIndex.rename(oldPath,file);
           else this.vaultIndex.remove(oldPath);
           this.pushVaultToCenters();
@@ -3223,14 +3265,17 @@ class Annotations extends Component{
   async syncCenterCurrent(onlyView=null){
     const targets=onlyView?[onlyView]:this.centerViews();
     if(!targets.length)return;
+    const seq=++this.centerSeq;
     const view=this.activeMarkdownView(),file=view?.file;
     if(!view||!file){
       for(const c of targets){c.setCurrent(null,[]);c.setActive(null,null);}
       return;
     }
+    const expectedPath=file.path;
     const raw=view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(file);
+    if(seq!==this.centerSeq||this.activeMarkdownView()!==view||view.file?.path!==expectedPath)return;
     const items=collectNoteAnnotations(raw);
-    const meta={path:file.path,basename:file.basename||file.path.split('/').pop().replace(/\.md$/i,'')};
+    const meta={path:expectedPath,basename:file.basename||expectedPath.split('/').pop().replace(/\.md$/i,'')};
     for(const c of targets)c.setCurrent(meta,items);
     this.syncViewportActive(view,items);
   }
@@ -3265,8 +3310,9 @@ class Annotations extends Component{
   async syncViewportActive(view,knownItems){
     const centers=this.centerViews();
     if(!centers.length||!view?.file)return;
-    const path=view.file.path;
+    const seq=++this.viewportSeq,path=view.file.path;
     const items=knownItems??collectNoteAnnotations(view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(view.file));
+    if(seq!==this.viewportSeq||this.activeMarkdownView()!==view||view.file?.path!==path)return;
     if(!items.length){for(const c of centers)c.setActive(null,null);return;}
     let active=null;
     if(view.getMode?.()==='source'&&view.editor){
@@ -3348,7 +3394,7 @@ class Annotations extends Component{
       }else{
         view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
       }
-      this.readingCursor.set(view,{lineIndex:item.lineIndex,ch:item.markFrom});
+      this.readingCursor.set(view,{filePath:view.file?.path||filePath,lineIndex:item.lineIndex,ch:item.markFrom});
     }
     for(const c of this.centerViews())c.setActive(view.file?.path||filePath,item.docFrom);
     return true;
@@ -3366,7 +3412,7 @@ class Annotations extends Component{
       anchorLine=cur.line;anchorCh=cur.ch;
     }else{
       const tracked=this.readingCursor.get(view);
-      if(tracked){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
+      if(tracked&&tracked.filePath===file.path){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
       else{
         const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
         const marks=preview?[...(preview.querySelectorAll?.('.aw-annot-target')||[])]:[];
@@ -3388,7 +3434,8 @@ class Annotations extends Component{
     catch{new Notice('复制失败。');return false;}
   }
   async rewriteNoteItem(filePath,item,replacement){
-    const leaf=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).find(l=>l.view?.file?.path===filePath);
+    const leaves=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).filter(l=>l.view?.file?.path===filePath);
+    const leaf=leaves.find(l=>l.view?.getMode?.()==='source'&&l.view.editor)||leaves[0];
     if(leaf?.view?.getMode?.()==='source'&&leaf.view.editor){
       try{
         const ed=leaf.view.editor,raw=ed.getValue();
@@ -3533,10 +3580,7 @@ class Annotations extends Component{
     const jump=item=>void this.jumpToAnnotation(file.path,item);
     const copy=async()=>{
       const md=formatAnnotationSummary(title,items);
-      const clip=this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
-      if(!clip?.writeText){new Notice('当前环境不支持剪贴板写入。');return;}
-      await clip.writeText(md);
-      new Notice(`已复制 ${items.length} 条标注汇总。`);
+      await this.copyText(md,`已复制 ${items.length} 条标注汇总。`);
     };
     this.openSummaryModal({title,items,onJump:jump,onCopy:()=>void copy()});
   }
@@ -3567,7 +3611,7 @@ class Annotations extends Component{
     if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
-    if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}
+    if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       this.rememberStyle(spec);
       editor.replaceSelection(`${lead}==${target}==${formatAnnotation(spec)}${trail}`);
@@ -3599,7 +3643,7 @@ class Annotations extends Component{
     if(!selected.trim()){new Notice('请先选中一段文字，或把光标放在已有标注上。');return;}
     if(/[\r\n]/.test(selected.trim())){new Notice('快速标注仅支持单行选中文字。');return;}
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
-    if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}
+    if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     const from=editor.getCursor('from'),to=editor.getCursor('to');
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;
@@ -3687,7 +3731,8 @@ function parseBody(body){
 // Braces, with up to 80 characters of note and room for a few options.
 const BODY='[^{}\\n]{1,120}';
 const NOTE=new RegExp(`^\\{(${BODY})\\}`);
-const SOURCE=new RegExp(`==([^=\\n]+)==\\{(${BODY})\\}`,'g');
+// Allow single "=" inside ==target== (e.g. equations, query params) while rejecting "==".
+const SOURCE=new RegExp(`==((?:[^=\\n]|=(?!=))+)==\\{(${BODY})\\}`,'g');
 
 // Reading view: the text that follows a rendered <mark>.
 function parseAnnotation(text) {
@@ -3785,8 +3830,8 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
       if(new RegExp(`^\\s*${fence[0]}{${fence.length},}\\s*$`).test(raw))fence=null;
       continue;
     }
-    const open=/^\s*(`{3,}|~{3,})/.exec(raw);
-    if(open){fence=open[1];continue;}
+    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(raw);
+    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence=open[1];continue;}
     if(/^\s*\$\$\s*$/.test(raw)){mathBlock=!mathBlock;continue;}
     if(mathBlock)continue;
     for(const a of findAnnotations(maskVerbatimInLine(raw),0)){
@@ -3802,19 +3847,31 @@ function plainTarget(raw){
     .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
-    return bar>=0?clean.slice(bar+1):clean;
+    if(bar>=0)return clean.slice(bar+1);
+    const hash=clean.indexOf('#');
+    if(hash===0)return clean.slice(1).replace(/#/g,' > ');
+    if(hash>0)return clean.slice(0,hash)+' > '+clean.slice(hash+1).replace(/#/g,' > ');
+    return clean;
   });
   for(let prev='';prev!==text;){
     prev=text;
-    text=text.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*\)/g,'$1');
+    text=text.replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g,'$1');
+  }
+  const escapes=[];
+  text=text.replace(/\\([\\`*_{}[\]()#+\-.!~|])/g,(_m,ch)=>`\u0001${escapes.push(ch)-1}\u0001`);
+  for(let prev='';prev!==text;){
+    prev=text;
+    text=text
+      .replace(/\*\*\*([^*]+?)\*\*\*/g,'$1')
+      .replace(/(?<!\*)\*\*(?!\*)(?=\S)([^*]*?\S)\*\*/g,'$1')
+      .replace(/(?<!\*)\*(?!\*)(?=\S)([^*]*?\S)\*/g,'$1')
+      .replace(/___([^_]+?)___/g,'$1')
+      .replace(/(^|[^A-Za-z0-9_])__(?!_)(?=\S)([^_]*?\S)__(?![A-Za-z0-9])/g,'$1$2')
+      .replace(/(^|[^A-Za-z0-9_])_(?!_)(?=\S)([^_]*?\S)_(?![A-Za-z0-9])/g,'$1$2')
+      .replace(/~~([^~]+?)~~/g,'$1');
   }
   return text
-    .replace(/\*\*\*([^*]+)\*\*\*/g,'$1')
-    .replace(/\*\*([^*]+)\*\*/g,'$1')
-    .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1$2')
-    .replace(/__([^_]+)__/g,'$1')
-    .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
-    .replace(/~~([^~]+)~~/g,'$1')
+    .replace(/\u0001(\d+)\u0001/g,(_m,i)=>escapes[Number(i)]??'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
 }
 const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;
@@ -4345,7 +4402,7 @@ function cleanHeading(raw){
   let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
     .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
   // Annotations right after ==target==: both {标注|...} and {ann ...}.
-  text=text.replace(/==([^=\n]+)==\{[^{}\n]{1,200}\}/g,'$1');
+  text=text.replace(/==((?:[^=\n]|=(?!=))+)==\{[^{}\n]{1,200}\}/g,'$1');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
     return bar>=0?clean.slice(bar+1):clean;
@@ -4361,7 +4418,7 @@ function cleanHeading(raw){
     .replace(/__([^_]+)__/g,'$1')
     .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
     .replace(/~~([^~]+)~~/g,'$1')
-    .replace(/==([^=\n]+)==/g,'$1')
+    .replace(/==((?:[^=\n]|=(?!=))+)==/g,'$1')
     .replace(/^#{1,6}\s+/,'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'')
     .replace(/\s+/g,' ')
@@ -4448,7 +4505,10 @@ class ScrollRuler extends Component{
   memoryEnabled(){return this.plugin.data.settings.rulerMemory!==false;}
   sync(){
     const views=this.enabled()?this.app.workspace.getLeavesOfType('markdown').map(leaf=>leaf.view).filter(v=>v instanceof MarkdownView):[];
-    for(const view of [...this.entries.keys()])if(!views.includes(view)||!view.contentEl?.isConnected)this.detach(view);
+    for(const view of [...this.entries.keys()]){
+      const entry=this.entries.get(view),doc=view.contentEl?.ownerDocument,win=doc?.defaultView||window;
+      if(!views.includes(view)||!view.contentEl?.isConnected||doc!==entry.el.ownerDocument||win!==entry.win)this.detach(view);
+    }
     for(const view of views){if(!this.entries.has(view))this.attach(view);this.update(view);}
   }
   attach(view){
@@ -4532,6 +4592,16 @@ class ScrollRuler extends Component{
   cancelMemory(entry){
     if(entry?.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
     if(entry)entry.pendingMemory=null;
+  }
+  forgetPath(path){
+    if(!path)return;
+    for(const entry of this.entries.values()){
+      const p=entry.pendingMemory?.path;
+      if(p&&(p===path||p.startsWith(path+'/')))this.cancelMemory(entry);
+      if(entry.filePath&&(entry.filePath===path||entry.filePath.startsWith(path+'/'))){
+        entry.savedMemory=null;entry.resumeFraction=null;entry.resume.hidden=true;
+      }
+    }
   }
   queueMemory(entry,sample){
     if(!entry.filePath||!this.memoryEnabled()||typeof this.plugin.saveReading!=='function')return;
@@ -4830,6 +4900,7 @@ class Decor extends Component{
       if(oldPath!==this.plugin.data.settings.decorImage)return;
       this.plugin.data.settings.decorImage=file.path;this.plugin.changed();this.refresh();
     }));
+    this.registerEvent(this.app.vault.on('create',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh();}));
     this.registerEvent(this.app.vault.on('delete',file=>{if(file.path===this.plugin.data.settings.decorImage)this.refresh(file);}));
   }
   onunload(){this.el?.remove();this.el=null;}
@@ -4851,7 +4922,7 @@ class Decor extends Component{
   displaySettings(container,Setting){
     new Setting(container).setName('角落装饰图').setDesc('在窗口右下角显示一张笔记库内的图片，例如 assets/mascot.png；留空则不显示。不响应点击，不打印。')
       .addText(t=>t.setPlaceholder('assets/mascot.png').setValue(this.plugin.data.settings.decorImage||'').onChange(v=>{
-        this.plugin.data.settings.decorImage=v.trim().replace(/^\/+/,'');this.refresh();this.plugin.changed();
+        this.plugin.data.settings.decorImage=v.trim().replace(/^\/+/,'');this.refresh();this.plugin.library?.changed?.();this.plugin.changed();
       }));
   }
 }
@@ -4967,8 +5038,9 @@ function extractImageFiles(list){
     if(!item)continue;
     const file=typeof item.getAsFile==='function'?item.getAsFile():item;
     if(!file)continue;
-    const ext=(file.name||'').includes('.')?file.name.split('.').pop():MIME_EXT[String(file.type||'').toLowerCase()];
-    if(L.isImage(ext)||/^image\//i.test(file.type||''))out.push(file);
+    const ext=(file.name||'').includes('.')?file.name.split('.').pop().toLowerCase():'';
+    const mimeExt=MIME_EXT[String(file.type||'').toLowerCase()]||'';
+    if(L.isImage(ext)||Boolean(mimeExt))out.push(file);
   }
   return out;
 }
@@ -4989,7 +5061,7 @@ class Library extends Component{
   constructor(plugin){
     super();this.plugin=plugin;this.app=plugin.app;
     this.cache=null;this.links=null;this.dims=new Map();this.palettes=new Map();
-    this.failed=new Set();this.queue=[];this.probing=new Set();this.active=0;this.timer=0;
+    this.failed=new Set();this.queue=[];this.probing=new Set();this.active=0;this.timer=0;this.stopped=false;
     this.lastMarkdownLeaf=null;
   }
   onload(){
@@ -5011,9 +5083,11 @@ class Library extends Component{
       if(counts(file)||counts(file,oldPath))this.changed();
     }));
     this.registerEvent(vault.on('modify',file=>{
+      if(!counts(file))return;
       this.failed.delete(file.path);
-      const had=this.dims.delete(file.path)||this.palettes.delete(file.path);
-      if(had)this.changed();
+      this.dims.delete(file.path);
+      this.palettes.delete(file.path);
+      this.changed();
     }));
     this.registerEvent(vault.on('delete',file=>{
       const lib=this.plugin.data?.library;
@@ -5025,7 +5099,7 @@ class Library extends Component{
     // Links settle after the vault index; "resolved" comes again after edits.
     this.registerEvent(this.app.metadataCache.on('resolved',()=>{this.links=null;this.changed();}));
   }
-  onunload(){window.clearTimeout(this.timer);this.queue=[];}
+  onunload(){this.stopped=true;window.clearTimeout(this.timer);this.timer=0;this.queue=[];}
   views(){return this.app.workspace.getLeavesOfType(VIEW).map(l=>l.view).filter(v=>v instanceof LibraryView);}
   changed(){
     this.cache=null;
@@ -5083,6 +5157,7 @@ class Library extends Component{
       img.crossOrigin='anonymous';
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
+        if(this.stopped)return;
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
@@ -5264,7 +5339,8 @@ class LibraryView extends ItemView{
     this.more.observe(this.moreEl);
     // A wider or narrower pane changes the number of columns; a pane shown again catches up.
     this.resize=new win.ResizeObserver(()=>{
-      if(this.stale&&this.mainEl.offsetParent!==null){this.stale=false;this.refresh();return;}
+      if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
+      if(this.stale){this.stale=false;this.refresh();return;}
       if(this.columns()!==this.cols.length)this.relayout();
     });
     this.resize.observe(this.mainEl);
@@ -5308,13 +5384,20 @@ class LibraryView extends ItemView{
     if(!this.gridEl)return;
     this.stale=false;
     const all=this.library.items(),needColor=this.filter.color!=='all';
+    // Reset stale tag/folder scope when its last image is untagged, moved, or deleted so narrow dropdowns never trap the view.
+    const sc=this.filter.scope;
+    if((sc.kind==='tag'&&sc.value&&!all.some(i=>i.tags.includes(sc.value)))
+      ||(sc.kind==='folder'&&sc.value&&!all.some(i=>i.folder===sc.value||i.folder.startsWith(sc.value+'/')))){
+      this.filter.scope={kind:'all',value:''};
+      this.saveState();
+    }
     const waiting=all.filter(i=>!this.library.failed.has(i.path)&&((this.filter.shape!=='all'&&!i.w)||(needColor&&!this.library.palettes.has(i.path))));
     if(waiting.length)this.library.probe(waiting,this.contentEl.ownerDocument,{needColor});
     const list=L.filterItems(all,this.filter,this.shuffleSeed);
     this.renderSide(all);
     this.countEl.textContent=list.length===all.length?`${all.length}`:`${list.length} / ${all.length}`;
     this.countEl.title=waiting.length?`正在读取剩余 ${waiting.length} 张图片的尺寸或主色`:'';
-    const key=this.filter.size+'\n'+this.shuffleSeed+'\n'+list.map(i=>i.path).join('\n');
+    const key=this.filter.size+'\n'+this.shuffleSeed+'\n'+list.map(i=>`${i.path}\t${i.mtime}\t${i.size}`).join('\n');
     if(force||key!==this.listKey){this.listKey=key;this.list=list;this.renderGrid();}
     else{this.list=list;for(const item of list){const card=this.cards.get(item.path);if(card)this.fillCard(card,item);}}
   }
@@ -5433,9 +5516,12 @@ class LibraryView extends ItemView{
     },120);
   }
   relayout(){
-    if(!this.gridEl)return;
+    if(!this.gridEl||!this.mainEl||this.mainEl.clientWidth<=0)return;
     const top=this.mainEl.scrollTop;
-    const shown=this.list.slice(0,this.shown);
+    const shown=this.list.slice(0,this.shown).map(item=>{
+      const d=this.library.dims.get(item.path);
+      return d&&(item.w!==d.w||item.h!==d.h)?{...item,w:d.w,h:d.h}:item;
+    });
     this.gridEl.empty();this.makeColumns();
     L.placeCards(shown,this.heights,this.colWidth,GAP).forEach((col,i)=>{const card=this.cards.get(shown[i].path);if(card)this.cols[col].appendChild(card);});
     this.mainEl.scrollTop=top;
@@ -5948,7 +6034,9 @@ class TypingMotion extends Component{
         this.prevY=0;
         this.prevH=0;
         this.idleTimer=null;
+        this.idleWin=null;
         this.rafId=null;
+        this.rafWin=null;
         this.pendingAnimate=false;
         this.destroyed=false;
         this.mql=this.win.matchMedia?.('(prefers-reduced-motion: reduce)')||null;
@@ -5968,11 +6056,26 @@ class TypingMotion extends Component{
         host.instances.add(this);
         this.schedule(false);
       }
+      docOf(){return this.view.dom?.ownerDocument||this.doc;}
+      winOf(){return this.docOf()?.defaultView||globalThis;}
+      syncWindow(){
+        const doc=this.docOf(),win=doc?.defaultView||globalThis;
+        if(doc===this.doc&&win===this.win)return win;
+        this.mql?.removeEventListener?.('change',this.onReduced);
+        this.doc=doc;this.win=win;
+        this.mql=win.matchMedia?.('(prefers-reduced-motion: reduce)')||null;
+        this.mql?.addEventListener?.('change',this.onReduced);
+        return win;
+      }
       ensureCaret(){
-        if(this.caret)return this.caret;
-        const scroller=this.view.scrollDOM;
-        if(!scroller||typeof this.doc?.createElement!=='function')return null;
-        const el=this.doc.createElement('div');
+        const scroller=this.view.scrollDOM,doc=this.docOf();
+        if(this.caret&&this.caret.ownerDocument===doc){
+          if(scroller&&this.caret.parentNode!==scroller)scroller.appendChild(this.caret);
+          return this.caret;
+        }
+        this.caret?.remove?.();this.caret=null;
+        if(!scroller||typeof doc?.createElement!=='function')return null;
+        const el=doc.createElement('div');
         el.className='aw-caret';
         el.setAttribute?.('aria-hidden','true');
         scroller.appendChild(el);
@@ -5980,14 +6083,16 @@ class TypingMotion extends Component{
         return el;
       }
       clearIdle(){
-        if(this.idleTimer!=null){this.win.clearTimeout?.(this.idleTimer);this.idleTimer=null;}
+        if(this.idleTimer!=null){(this.idleWin||this.winOf()).clearTimeout?.(this.idleTimer);this.idleTimer=null;this.idleWin=null;}
       }
       resetIdle(){
         this.clearIdle();
         this.caret?.classList?.remove?.('is-idle');
-        if(typeof this.win.setTimeout==='function'){
-          this.idleTimer=this.win.setTimeout(()=>{
-            this.idleTimer=null;
+        const win=this.winOf();
+        if(typeof win.setTimeout==='function'){
+          this.idleWin=win;
+          this.idleTimer=win.setTimeout(()=>{
+            this.idleTimer=null;this.idleWin=null;
             if(!this.destroyed&&this.hasPos)this.caret?.classList?.add?.('is-idle');
           },IDLE_MS);
         }
@@ -6001,6 +6106,7 @@ class TypingMotion extends Component{
         }
       }
       canActivate(){
+        this.syncWindow();
         const sel=this.view.state?.selection;
         return shouldActivate({
           enabled:host.enabled(),
@@ -6057,14 +6163,15 @@ class TypingMotion extends Component{
           return;
         }
         if(this.rafId!=null)return;
-        const raf=this.win.requestAnimationFrame;
-        if(typeof raf==='function'){
-          this.rafId=raf(()=>{this.rafId=null;write(read(this.view));});
+        const win=this.winOf();
+        if(typeof win.requestAnimationFrame==='function'){
+          this.rafWin=win;
+          this.rafId=win.requestAnimationFrame(()=>{this.rafId=null;this.rafWin=null;write(read(this.view));});
         }else write(read(this.view));
       }
       destroy(){
         this.destroyed=true;
-        if(this.rafId!=null){this.win.cancelAnimationFrame?.(this.rafId);this.rafId=null;}
+        if(this.rafId!=null){(this.rafWin||this.winOf()).cancelAnimationFrame?.(this.rafId);this.rafId=null;this.rafWin=null;}
         this.hide();
         this.mql?.removeEventListener?.('change',this.onReduced);
         const content=this.view.contentDOM;

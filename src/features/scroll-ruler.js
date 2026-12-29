@@ -17,7 +17,7 @@ function cleanHeading(raw){
   let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
     .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
   // Annotations right after ==target==: both {标注|...} and {ann ...}.
-  text=text.replace(/==([^=\n]+)==\{[^{}\n]{1,200}\}/g,'$1');
+  text=text.replace(/==((?:[^=\n]|=(?!=))+)==\{[^{}\n]{1,200}\}/g,'$1');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
     return bar>=0?clean.slice(bar+1):clean;
@@ -33,7 +33,7 @@ function cleanHeading(raw){
     .replace(/__([^_]+)__/g,'$1')
     .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
     .replace(/~~([^~]+)~~/g,'$1')
-    .replace(/==([^=\n]+)==/g,'$1')
+    .replace(/==((?:[^=\n]|=(?!=))+)==/g,'$1')
     .replace(/^#{1,6}\s+/,'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'')
     .replace(/\s+/g,' ')
@@ -120,7 +120,10 @@ class ScrollRuler extends Component{
   memoryEnabled(){return this.plugin.data.settings.rulerMemory!==false;}
   sync(){
     const views=this.enabled()?this.app.workspace.getLeavesOfType('markdown').map(leaf=>leaf.view).filter(v=>v instanceof MarkdownView):[];
-    for(const view of [...this.entries.keys()])if(!views.includes(view)||!view.contentEl?.isConnected)this.detach(view);
+    for(const view of [...this.entries.keys()]){
+      const entry=this.entries.get(view),doc=view.contentEl?.ownerDocument,win=doc?.defaultView||window;
+      if(!views.includes(view)||!view.contentEl?.isConnected||doc!==entry.el.ownerDocument||win!==entry.win)this.detach(view);
+    }
     for(const view of views){if(!this.entries.has(view))this.attach(view);this.update(view);}
   }
   attach(view){
@@ -204,6 +207,16 @@ class ScrollRuler extends Component{
   cancelMemory(entry){
     if(entry?.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
     if(entry)entry.pendingMemory=null;
+  }
+  forgetPath(path){
+    if(!path)return;
+    for(const entry of this.entries.values()){
+      const p=entry.pendingMemory?.path;
+      if(p&&(p===path||p.startsWith(path+'/')))this.cancelMemory(entry);
+      if(entry.filePath&&(entry.filePath===path||entry.filePath.startsWith(path+'/'))){
+        entry.savedMemory=null;entry.resumeFraction=null;entry.resume.hidden=true;
+      }
+    }
   }
   queueMemory(entry,sample){
     if(!entry.filePath||!this.memoryEnabled()||typeof this.plugin.saveReading!=='function')return;

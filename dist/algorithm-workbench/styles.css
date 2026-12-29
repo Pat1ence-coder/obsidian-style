@@ -546,9 +546,15 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 @container aw (max-width:960px) {
   .aw-view .aw-bento > :is(.aw-card-today,.aw-card-trend,.aw-day-slot,.aw-card-months) {grid-column: span 12;}
 }
+@container aw (max-width:860px) {
+  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(3,minmax(0,1fr));}
+}
 @container aw (max-width:640px) {
   .aw-view .aw-bento {gap: 14px;}
   .aw-view .aw-bento > .aw-kpi {grid-column: span 12;min-height: 0;}
+}
+@container aw (max-width:600px) {
+  .aw-view .aw-bento .aw-card-day .aw-stats {grid-template-columns: repeat(2,minmax(0,1fr));}
 }
 
 @media (forced-colors:active) {
@@ -601,7 +607,7 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
 body.theme-dark .aw-figure-resize {box-shadow:0 0 0 2px rgba(0,0,0,.65),0 2px 6px rgba(0,0,0,.45);}
 .aw-figure-resize:hover {transform:scale(1.15);}
 .aw-figure-editable .image-embed:hover > :is(.aw-figure-resize,.aw-figure-grip),.aw-figure-resizing .aw-figure-resize {opacity:1;}
-.aw-figure-resizing .aw-figure-grip {opacity:0;pointer-events:none;}
+.aw-figure-editable.aw-figure-resizing .image-embed > .aw-figure-grip,.aw-figure-resizing .aw-figure-grip {opacity:0;pointer-events:none;transition:none;}
 .aw-figure-resizing img {outline:1.5px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-editable .image-embed[data-aw-width]::after {
   content:attr(data-aw-width);position:absolute;right:30px;bottom:6px;padding:2px 7px;border-radius:6px;
@@ -706,11 +712,13 @@ body:is(.theme-light,.theme-dark) .aw-ruler.is-idle {display: none;}
 .aw-ruler-tick.is-major {width: 11px;background: rgba(var(--ds-ink-rgb,0,0,0),.2);}
 /* When real heading marks exist, keep background ticks quiet and uniform so headings read cleanly. */
 .aw-ruler.has-headings .aw-ruler-tick.is-major {width: 5px;background: rgba(var(--ds-ink-rgb,0,0,0),.1);}
-.aw-ruler-tick.is-near {background: rgba(var(--ds-tone-accent,72,86,175),.48);}
+.aw-ruler .aw-ruler-tick.is-near,
+.aw-ruler.has-headings .aw-ruler-tick.is-major.is-near {background: rgba(var(--ds-tone-accent,72,86,175),.48);}
 body.theme-dark .aw-ruler-tick {background: rgba(255,255,255,.11);}
 body.theme-dark .aw-ruler-tick.is-major {background: rgba(255,255,255,.24);}
 body.theme-dark .aw-ruler.has-headings .aw-ruler-tick.is-major {width: 5px;background: rgba(255,255,255,.11);}
-body.theme-dark .aw-ruler-tick.is-near {background: rgba(var(--ds-tone-accent,132,146,228),.62);}
+body.theme-dark .aw-ruler .aw-ruler-tick.is-near,
+body.theme-dark .aw-ruler.has-headings .aw-ruler-tick.is-major.is-near {background: rgba(var(--ds-tone-accent,132,146,228),.62);}
 
 /* Independent heading marks on the rail: always visible regardless of margin width, sized by level,
    with the active section highlighted in the accent colour. */
@@ -741,7 +749,9 @@ body.theme-dark .aw-ruler-hmark.is-level-4 {background: rgba(255,255,255,.26);}
 body.theme-dark .aw-ruler-hmark:is(.is-level-5,.is-level-6) {background: rgba(255,255,255,.22);}
 body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-ruler-hmark.is-current,
-.aw-ruler-hmark:hover {
+.aw-ruler-hmark:hover,
+body.theme-dark .aw-ruler .aw-ruler-hmark.is-current,
+body.theme-dark .aw-ruler .aw-ruler-hmark:hover {
   z-index: 2;
   width: 20px;
   height: 2px;
@@ -818,9 +828,11 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 /* The dot's number gives way when the dot sits on a heading's name, on narrow panes at rest, or while the dense outline card is open. */
 .aw-ruler.is-on-heading:not(.is-compact) .aw-ruler-label,
 .aw-ruler.is-compact:not(.is-dragging) .aw-ruler-label,
+.aw-has-right-margin-annot .aw-ruler:not(.is-dragging) .aw-ruler-label,
 .aw-ruler.is-compact.is-on-heading:is(:hover,.is-dragging) .aw-ruler-label,
 .aw-ruler.is-dense:is(:hover,.is-dragging) .aw-ruler-label {visibility: hidden;}
-.aw-ruler.is-compact.is-dragging .aw-ruler-label {
+.aw-ruler.is-compact.is-dragging .aw-ruler-label,
+.aw-has-right-margin-annot .aw-ruler.is-dragging .aw-ruler-label {
   padding: 1px 5px;
   border-radius: 4px;
   background: var(--ds-paper, var(--background-primary));
@@ -1000,10 +1012,12 @@ body .cm-highlight:has(.aw-annot-target) {background-color: transparent;}
 .aw-annot-target.aw-annot-holds {position: relative;}
 /* Short targets of pinned notes stay on one line, so the note's anchor box is one box. */
 .aw-annot-target.aw-annot-keep {white-space: nowrap;}
-/* Obsidian sets overflow: hidden on table cells and overflow-x: auto on callout-content;
+/* Obsidian sets overflow: hidden on callouts & table cells and overflow-x: auto on callout-content;
    let inline annotations inside cells and non-table callouts stay visible without clipping or scrollbars. */
 .markdown-rendered :is(td,th):has(.aw-annot),
+.markdown-rendered .callout:not([data-callout="table"]):has(.aw-annot),
 .markdown-rendered .callout:not([data-callout="table"]) > .callout-content:has(.aw-annot) {overflow: visible;}
+.markdown-rendered .el-table:has(.aw-annot) table {margin-block: 2.2em;}
 
 /* The note. */
 .aw-annot {
@@ -1304,6 +1318,7 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
 .aw-ac-group-folder {flex: 1;min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;font-size: 11px;color: var(--ds-faint, var(--text-faint));}
 .aw-ac-group-count {flex: none;margin-left: auto;font: 500 10.5px var(--ds-font-mono, var(--font-monospace));color: var(--ds-faint, var(--text-faint));}
 .aw-ac-item {
+  --aw-ac-hover-bg: color-mix(in srgb, var(--ds-heading, var(--text-normal)) 4%, var(--ds-paper, var(--background-primary)));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1315,10 +1330,11 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   cursor: pointer;
   transition: border-color 120ms ease, background-color 120ms ease;
 }
-.aw-ac-item:hover {border-color: var(--ds-rule, var(--background-modifier-border-hover));background: var(--ds-surface-hover, var(--background-modifier-hover));}
+.aw-ac-item:hover {border-color: var(--ds-rule, var(--background-modifier-border-hover));background: var(--aw-ac-hover-bg);}
 .aw-ac-item.is-active {
+  --aw-ac-hover-bg: color-mix(in srgb, var(--aw-annot-color) 8%, var(--ds-paper, var(--background-primary)));
   border-color: color-mix(in srgb, var(--aw-annot-color) 62%, transparent);
-  background: color-mix(in srgb, var(--aw-annot-color) 8%, var(--ds-paper, var(--background-primary)));
+  background: var(--aw-ac-hover-bg);
 }
 .aw-ac-item:focus-visible {outline: 2px solid var(--ds-accent, var(--interactive-accent));outline-offset: 1px;}
 .aw-ac-item-top {display: flex;align-items: center;gap: 6px;min-width: 0;}
@@ -1332,15 +1348,12 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding-left: 14px;
+  padding-left: 18px;
   border-radius: 6px;
-  background: linear-gradient(90deg, transparent, var(--ds-surface-hover, var(--background-modifier-hover)) 14px);
+  background: linear-gradient(90deg, transparent, var(--aw-ac-hover-bg) 16px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 120ms ease;
-}
-.aw-ac-item.is-active .aw-ac-actions {
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--aw-annot-color) 8%, var(--ds-paper, var(--background-primary))) 14px);
 }
 .aw-ac-item:is(:hover,:focus-within) .aw-ac-actions {opacity: 1;pointer-events: auto;}
 .aw-ac .aw-ac-act {
@@ -1383,7 +1396,7 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   :is(p,li,blockquote,td,th,.callout-content):has(.aw-annot),
   .aw-annot-target {break-inside: avoid;page-break-inside: avoid;}
   .markdown-reading-view .aw-annot .aw-annot-text {filter: none !important;opacity: 1 !important;box-shadow: none !important;background-color: transparent !important;}
-  .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px;}
+  .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px !important;}
   /* Margin notes revert to their native 6-direction pinned layout inside A4 margins so nothing clips off-page. */
   .aw-annot-margin-connector {display: none !important;}
   .aw-annot.aw-annot-in-margin .aw-annot-pin .aw-annot-text {
@@ -1627,8 +1640,10 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   .aw-lib-main {padding-inline: 12px;}
 }
 
-/* Dark: the cards are the dark paper; the unlit stars a light ink. */
+/* Dark: the cards are the dark paper; hover/focus rings outrank the base shadow; unlit stars stay light ink. */
 body.theme-dark .aw-lib-card {box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 6px 18px rgba(0,0,0,.35);}
+body.theme-dark .aw-lib-card:hover {box-shadow: 0 0 0 2px rgba(var(--ds-tone-accent,132,146,228),.65), 0 8px 22px rgba(0,0,0,.45);}
+body.theme-dark .aw-lib-card:focus-visible {outline: none;box-shadow: 0 0 0 2px var(--ds-accent, var(--interactive-accent)), 0 8px 22px rgba(0,0,0,.45);}
 body.theme-dark .aw-lib .aw-lib-star {color: rgba(255,255,255,.2);}
 body.theme-dark .aw-lib .aw-lib-stars .aw-lib-star:hover ~ .aw-lib-star {color: rgba(255,255,255,.2);}
 body.theme-dark .aw-lib .aw-lib-star.is-on,
@@ -1665,6 +1680,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding: 20px 54px 36px;
@@ -1672,7 +1688,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
 }
 .aw-lib-stage-img {
   max-width: 100%;
-  max-height: 64vh;
+  max-height: 100%;
   object-fit: contain;
   border-radius: 8px;
   box-shadow: 0 8px 26px rgba(16,24,40,.14);
@@ -1761,7 +1777,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   border-color: rgba(var(--ds-tone-amber,184,134,22),.4);
   background: rgba(var(--ds-tone-amber,184,134,22),.08);
 }
-body.theme-dark .aw-lib-modal .aw-lib-inspect-star {color: rgba(255,255,255,.22);}
+body.theme-dark .aw-lib-modal .aw-lib-inspect-star:not(.is-on) {color: rgba(255,255,255,.22);}
 .aw-lib-swatches {display: flex;flex-wrap: wrap;gap: 5px;}
 .aw-lib-modal .aw-lib-swatch {
   display: inline-flex;

@@ -167,7 +167,7 @@ body:is(.theme-light,.theme-dark) {
   --text-accent-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --text-selection: var(--ds-selection);
   --interactive-normal: var(--ds-paper);
-  --interactive-hover: var(--ds-surface-hover);
+  --interactive-hover: color-mix(in srgb, var(--ds-heading) 6%, var(--ds-paper));
   --interactive-accent: var(--ds-accent);
   --interactive-accent-hover: var(--ds-accent-hover);
   --text-on-accent: var(--ds-on-accent);
@@ -253,7 +253,7 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   background: transparent;
   box-shadow: none;
 }
-.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"]) > .view-content,
+.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"],[data-type="aw-library"],[data-type="aw-annotation-center"],[data-type="empty"]) > .view-content,
 .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view,.markdown-source-view,.markdown-preview-view,.cm-editor,.cm-scroller) {
   background: transparent;
 }
@@ -280,9 +280,9 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: inset 0 0 0 1px var(--ds-border);}
 .workspace-tab-header.is-active .workspace-tab-header-inner-title {font-weight: 550;}
 /* Stacked tabs: preserve full vertical spines and opaque leaves so scrolled panes never bleed through. */
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-left: 1px solid var(--ds-border);}
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-inline-start: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {background: var(--ds-shell);box-shadow: none;border-inline-end: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-header {padding: 8px 12px;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title,
 .workspace-leaf-content[data-type="file-explorer"] .nav-file-title {font-family: var(--ds-font-ui);}
@@ -291,9 +291,9 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   font-family: var(--ds-font-numeric);
   font-size: 11.5px;
   border: 1px solid var(--ds-border);
-  border-right: 0;
+  border-inline-end: 0;
   border-bottom: 0;
-  border-top-left-radius: 8px;
+  border-start-start-radius: 8px;
   background: var(--ds-bg);
   box-shadow: none;
   color: var(--ds-muted);
@@ -308,7 +308,8 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .notice {color: var(--ds-text);}
 .notice :is(a,.notice-message) {color: inherit;}
 :is(.menu,.suggestion-container,.prompt) {border-radius: 12px;}
-.vertical-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
+.modal.mod-settings .vertical-tab-header,
+.vertical-tab-header {background: var(--ds-shell);border-inline-end: 1px solid var(--ds-border);}
 .modal-container .modal-bg {background-color: rgba(var(--ds-ink-rgb),.24);}
 
 /* Keep open sidebars wide enough so tab icons and the collapse toggle never collide on narrow drags. */
@@ -341,7 +342,6 @@ body:is(.theme-light,.theme-dark) {
   --input-shadow: inset 0 0 0 1px var(--ds-border);
   --input-shadow-hover: inset 0 0 0 1px var(--ds-rule);
   --nav-item-radius: 8px;
-  --nav-item-padding: 6px 12px 6px 22px;
   --nav-item-background-hover: var(--ds-surface-hover);
   --nav-item-background-active: var(--ds-accent-soft);
   --nav-item-background-selected: var(--ds-accent-soft);
@@ -350,6 +350,8 @@ body:is(.theme-light,.theme-dark) {
   --nav-indentation-guide-color: var(--ds-border);
   --nav-indentation-guide-width: 1px;
 }
+body:is(.theme-light,.theme-dark):not(.mod-rtl) {--nav-item-padding: 6px 12px 6px 22px;}
+body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px;}
 
 /* Icon buttons: quiet neutral wash on hover, no bright accent tint. */
 .clickable-icon:hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
@@ -382,6 +384,7 @@ body:is(.theme-light,.theme-dark) {
 /* Explorer toolbar and search: quiet buttons and a flush hairline search field. */
 .nav-header .nav-action-button {width: 28px;height: 28px;padding: 0;border-radius: 8px;}
 .nav-header .nav-action-button.is-active {background: var(--ds-accent-soft);color: var(--ds-accent);}
+.workspace-split.mod-sidedock .search-input-container {--input-height: 34px;}
 .workspace-split.mod-sidedock .search-input-container input {
   height: 34px;
   padding-inline-start: 32px;
@@ -391,6 +394,7 @@ body:is(.theme-light,.theme-dark) {
   box-shadow: var(--ds-inset);
 }
 /* Room on the right for the clear button and the "Aa" match-case toggle. */
+.workspace-split.mod-sidedock .search-input-container {--input-height: 34px;}
 .workspace-split.mod-sidedock .search-input-container input {padding-inline-end: 32px;text-overflow: ellipsis;}
 .workspace-split.mod-sidedock .search-input-container:has(.input-right-decorator) input {padding-inline-end: 64px;}
 .workspace-split.mod-sidedock .search-input-container input:focus {background: var(--ds-paper);box-shadow: inset 0 0 0 1px var(--ds-accent), 0 0 0 3px var(--ds-accent-soft);}
@@ -458,20 +462,20 @@ body {
   text-autospace: normal;
   text-spacing-trim: trim-start;
 }
-:is(.markdown-rendered,.markdown-source-view.mod-cm6 .cm-content) :is(code,pre,kbd,mjx-container,.math,.cm-inline-code,.HyperMD-codeblock,.cm-hmd-frontmatter) {
+:is(.markdown-rendered,.markdown-source-view.mod-cm6 .cm-content) :is(code,pre,kbd,mjx-container,.math,.cm-math,.cm-inline-code,.HyperMD-codeblock,.cm-hmd-frontmatter) {
   text-autospace: no-autospace;
+  text-spacing-trim: space-all;
 }
 /* Prevent trailing single-character orphans in reading paragraphs without reflowing the live editor. */
 /* Header cells are left out: text-wrap shares its wrap mode with white-space, and table headers keep
    theirs at nowrap (see the table rules) so a short column is never squeezed to one character. */
 body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):not(.no-cjk *) {text-wrap: pretty;}
 .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {letter-spacing: 0;margin-block-start: 1.5em;margin-block-end: .55em;text-wrap: balance;}
-.markdown-rendered > :is(h1,h2,h3,h4,h5,h6):first-child {margin-block-start: 0;}
+.markdown-rendered > :is(h1,h2,h3,h4,h5,h6):first-child,
+.markdown-preview-sizer > :is(.el-h1,.el-h2,.el-h3,.el-h4,.el-h5,.el-h6):first-child > :is(h1,h2,h3,h4,h5,h6) {margin-block-start: 0;}
 .markdown-preview-view .inline-title,
 .markdown-source-view.mod-cm6 .inline-title {text-align: left;margin-bottom: 1em;letter-spacing: -.025em;}
 .markdown-rendered :is(p,ul,ol,dl,blockquote) {margin-block: 0 var(--ds-paragraph-gap);}
-.markdown-rendered :is(ul,ol) {padding-inline-start: 1.6em;}
-.markdown-rendered li {padding-inline-start: .15em;}
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline) {text-decoration-color: rgba(var(--ds-tone-amber),.36);text-underline-offset: 3px;}
@@ -545,23 +549,23 @@ body {
 .markdown-rendered blockquote:not(.callout) > :last-child {margin-bottom: 0;}
 .callout-content > :last-child {margin-bottom: 0;}
 /* Callout families map onto the companion hues; dark mode lifts them automatically. */
-.callout[data-callout] {--callout-color: var(--ds-tone-accent);}
-.callout:is([data-callout="abstract"],[data-callout="summary"],[data-callout="tldr"],[data-callout="example"]) {--callout-color: var(--ds-tone-3);}
-.callout:is([data-callout="info"],[data-callout="todo"]) {--callout-color: var(--ds-tone-1);}
-.callout:is([data-callout="tip"],[data-callout="hint"],[data-callout="important"],[data-callout="success"],[data-callout="check"],[data-callout="done"]) {--callout-color: var(--ds-tone-2);}
-.callout:is([data-callout="question"],[data-callout="help"],[data-callout="faq"],[data-callout="warning"],[data-callout="caution"],[data-callout="attention"]) {--callout-color: var(--ds-tone-4);}
-.callout:is([data-callout="failure"],[data-callout="fail"],[data-callout="missing"],[data-callout="danger"],[data-callout="error"],[data-callout="bug"]) {--callout-color: var(--ds-tone-5);}
-.callout:is([data-callout="quote"],[data-callout="cite"]) {--callout-color: var(--ds-tone-neutral);}
+.callout[data-callout] {--callout-color: rgb(var(--ds-tone-accent));}
+.callout:is([data-callout="abstract"],[data-callout="summary"],[data-callout="tldr"],[data-callout="example"]) {--callout-color: rgb(var(--ds-tone-3));}
+.callout:is([data-callout="info"],[data-callout="todo"]) {--callout-color: rgb(var(--ds-tone-1));}
+.callout:is([data-callout="tip"],[data-callout="hint"],[data-callout="important"],[data-callout="success"],[data-callout="check"],[data-callout="done"]) {--callout-color: rgb(var(--ds-tone-2));}
+.callout:is([data-callout="question"],[data-callout="help"],[data-callout="faq"],[data-callout="warning"],[data-callout="caution"],[data-callout="attention"]) {--callout-color: rgb(var(--ds-tone-4));}
+.callout:is([data-callout="failure"],[data-callout="fail"],[data-callout="missing"],[data-callout="danger"],[data-callout="error"],[data-callout="bug"]) {--callout-color: rgb(var(--ds-tone-5));}
+.callout:is([data-callout="quote"],[data-callout="cite"]) {--callout-color: rgb(var(--ds-tone-neutral));}
 /* A tinted pane with a bright top rim: the dashboard card, translated to documents.
    Figure and table callouts are excluded so neither light nor dark rim shadows leak onto them. */
 :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {
-  background: linear-gradient(140deg, rgba(var(--callout-color),.085), rgba(var(--callout-color),.025) 70%);
-  border: 1px solid rgba(var(--callout-color),.17);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--callout-color) 8.5%, transparent), color-mix(in srgb, var(--callout-color) 2.5%, transparent) 70%);
+  border: 1px solid color-mix(in srgb, var(--callout-color) 17%, transparent);
   border-radius: var(--ds-radius-content);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55);
 }
 body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]) {box-shadow: inset 0 1px 0 rgba(255,255,255,.04);}
-:is(.markdown-rendered,.markdown-source-view) .callout-title {color: rgb(var(--callout-color));}
+:is(.markdown-rendered,.markdown-source-view) .callout-title {color: var(--callout-color);}
 :is(.markdown-rendered,.markdown-source-view) .callout-content {color: var(--ds-text);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.tag,.cm-hashtag) {font-family: var(--ds-font-numeric);font-size: .82em;}
 :is(.markdown-rendered,.markdown-source-view) table {
@@ -599,7 +603,7 @@ body .markdown-source-view.mod-cm6 .cm-table-widget :is(th,td) > .table-cell-wra
 body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {min-width:100%;width:fit-content;}
 .markdown-rendered pre {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);border:1px solid var(--ds-border);border-radius:var(--ds-radius-content);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--ds-tone-accent),.035),rgba(var(--ds-tone-accent),0) 60%),var(--ds-code-bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
-.markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
+.markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:.875em;border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
 .markdown-rendered hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);margin:1.8em 0;}
 /* Do not change math fonts; CHTML glyph metrics and baselines stay native. */
 :is(.markdown-rendered,.markdown-source-view) .math-block {min-width:0;max-width:100%;}
@@ -615,7 +619,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .markdown-source-view.mod-cm6 .cm-strong {font-family:inherit;font-weight:var(--bold-weight);}
 .markdown-source-view.mod-cm6 .HyperMD-codeblock {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);}
 .markdown-source-view.mod-cm6 .HyperMD-codeblock :is(.cm-line,.cm-formatting) {font-family:inherit;}
-.cm-s-obsidian span.cm-inline-code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);border-radius:4px;}
+.cm-s-obsidian span.cm-inline-code {font-family:var(--ds-font-mono);font-size:.875em;}
 /* Quote line padding/indentation is managed by CM6, including nested quotes. */
 .markdown-source-view.mod-cm6 .HyperMD-quote {color:var(--blockquote-color);}
 
@@ -758,13 +762,13 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed {grid-column:1;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(2),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2) > .image-embed:first-of-type {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(4),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(2),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> .image-embed:nth-of-type(2))):not(:has(+ p > .image-embed:nth-of-type(2))) > .image-embed:first-of-type {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(4),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > .image-embed:first-of-type {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(5),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(5),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > .image-embed:first-of-type {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > .image-embed:first-of-type {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
@@ -776,7 +780,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:auto;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1 !important;grid-row:auto !important;}
 }
 @media print {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {break-inside:avoid;}
@@ -814,7 +818,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
 .callout[data-callout="table"] > .callout-title > .callout-icon {display:none;}
 .callout[data-callout="table"] .callout-title-inner {font-weight:400;overflow-wrap:anywhere;}
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"] > .callout-content {width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;}
-.callout[data-callout="table"] > .callout-content table {margin-block:0;}
+.callout[data-callout="table"] > .callout-content table {margin-block:0;margin-inline:auto;}
 @media print {
   .callout[data-callout="table"] > .callout-title {break-after:avoid;page-break-after:avoid;}
 }
@@ -827,7 +831,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
    (bold = card title, inline code = small tag); a closing paragraph is the footnote.
    [!diagram|rows] stacks the cards as full-width rows. */
 :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"] {
-  --callout-color: var(--ds-tone-neutral);
+  --callout-color: rgb(var(--ds-tone-neutral));
   padding: 18px 22px 20px;
   border: 1px solid var(--ds-border);
   border-radius: 16px;
@@ -909,12 +913,19 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 
   /* Text: monospace rhythm with warm amber inline code and links. */
   body:is(.theme-light,.theme-dark) :is(.markdown-preview-view,.markdown-source-view.mod-cm6) {letter-spacing: .005em;}
-  body:is(.theme-light,.theme-dark) .markdown-rendered :not(pre) > code,
-  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-inline-code:not(.cm-formatting) {
+  body:is(.theme-light,.theme-dark) .markdown-rendered :not(pre) > code {
     color: rgb(var(--aw-warm));
     background: rgba(var(--aw-warm),.09);
     box-shadow: none;
     border-radius: 4px;
+  }
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code {
+    color: rgb(var(--aw-warm));
+    background: rgba(var(--aw-warm),.09);
+    box-shadow: none;
+  }
+  body:is(.theme-light,.theme-dark) .markdown-source-view.mod-cm6 .cm-line:not(.HyperMD-codeblock) .cm-inline-code.cm-formatting {
+    color: rgba(var(--aw-warm),.55);
   }
   body:is(.theme-light,.theme-dark) .markdown-rendered mark {padding: .05em .22em;border-radius: 3px;}
   body:is(.theme-light,.theme-dark) .markdown-rendered pre {border: 1px solid var(--ds-border);background: var(--ds-code-bg);box-shadow: none;}
@@ -951,9 +962,10 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :last-child {border-start-end-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :first-child {border-end-start-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :last-child {border-end-end-radius: var(--aw-table-inner-radius, 0px);}
-  /* Paint row hover on cells rather than the tr so rounded bottom corners never bleed square edges. */
+  /* Paint header & row hover on cells rather than tr so rounded corners never bleed square edges. */
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > thead > tr {background-color: transparent;}
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover {background-color: transparent;}
-  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > td {background-color: var(--table-row-background-hover);}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > :is(td,th) {background-color: var(--table-row-background-hover);}
   /* Live Preview selection outline: where it meets the table's own edge it lies exactly on the frame
      (flush on all four sides, the frame's 10px curve at the corners) instead of core's fixed reach,
      which overshot the 1px frame. Inside the table core's insets stay. */
@@ -1059,32 +1071,32 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 /* -------------------------------------------------------------------------- */
 /* 2. Native macOS translucent window (single-tint anti-ghosting glass)       */
 /* -------------------------------------------------------------------------- */
-body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
-  --aw-trans-shell: rgba(255,255,255,.05);
-  --aw-trans-control: rgba(255,255,255,.22);
-  --aw-trans-rim: rgba(255,255,255,.72);
-  --aw-trans-edge: color-mix(in srgb, var(--ds-text) 12%, transparent);
-  --aw-trans-line: rgba(0,0,0,.065);
-  --workspace-background-translucent: rgba(255,255,255,.005);
-  --titlebar-background: transparent;
-  --titlebar-background-focused: transparent;
-  --divider-color: transparent;
-  background: transparent !important;
-}
-body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
-body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
-
-body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
-  --aw-trans-shell: rgba(20,20,20,.05);
-  --aw-trans-control: rgba(255,255,255,.08);
-  --aw-trans-rim: rgba(255,255,255,.14);
-  --aw-trans-line: rgba(255,255,255,.07);
-  --workspace-background-translucent: rgba(20,20,20,.005);
-}
-body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
-body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
-
 @media screen {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
+    --aw-trans-shell: rgba(255,255,255,.05);
+    --aw-trans-control: rgba(255,255,255,.22);
+    --aw-trans-rim: rgba(255,255,255,.72);
+    --aw-trans-edge: color-mix(in srgb, var(--ds-text) 12%, transparent);
+    --aw-trans-line: rgba(0,0,0,.065);
+    --workspace-background-translucent: rgba(255,255,255,.005);
+    --titlebar-background: transparent;
+    --titlebar-background-focused: transparent;
+    --divider-color: transparent;
+    background: transparent !important;
+  }
+  body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
+  body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
+
+  body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
+    --aw-trans-shell: rgba(20,20,20,.05);
+    --aw-trans-control: rgba(255,255,255,.08);
+    --aw-trans-rim: rgba(255,255,255,.14);
+    --aw-trans-line: rgba(255,255,255,.07);
+    --workspace-background-translucent: rgba(20,20,20,.005);
+  }
+  body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
+  body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
+
   #startup-snapshot ~ .app-container {opacity: 0;}
 
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :is(.app-container,.workspace) {
@@ -1092,7 +1104,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   }
   /* Paint the single thin tint once on top-level splits and ribbon only. */
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon) {
     background: var(--aw-trans-shell) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-split.mod-root {
@@ -1124,8 +1136,13 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
     background: var(--ds-paper) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {
     background: var(--ds-bg) !important;
+    box-shadow: none !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header.is-active {
+    background: var(--ds-paper) !important;
+    box-shadow: none !important;
   }
   body.is-translucent:has(.workspace-leaf.mod-active .workspace-leaf-content[data-type="webviewer"]) .workspace-split.mod-left-split {
     background: var(--ds-bg) !important;
@@ -1192,7 +1209,8 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     background: var(--ds-bg) !important;
     color: var(--ds-text) !important;
   }
-  body:is(.is-popout-window,.is-popout-modal) :is(.app-container,.workspace) {background: var(--ds-bg) !important;}
+  body:is(.is-popout-window,.is-popout-modal) .app-container,
+  body:is(.is-popout-window,.is-popout-modal):is(:not(.aw-glass),.is-translucent,.is-popout-modal) .workspace {background: var(--ds-bg) !important;}
   body.is-popout-modal .titlebar {background: transparent !important;}
 }
 
@@ -1205,7 +1223,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     background: var(--ds-bg) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.workspace-sidedock-vault-profile) {
     background: var(--ds-bg) !important;
   }
 }
@@ -1294,8 +1312,8 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   .markdown-rendered pre code {white-space:inherit;font-size:inherit;}
   .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;box-shadow:none;padding:0 .12em;}
   .markdown-rendered mjx-container[display="true"] {overflow:visible;break-inside:avoid;margin:8pt 0;padding:3pt 0;}
-  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]),
-  .markdown-rendered .callout {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"],[data-callout="diagram"]),
+  .markdown-rendered .callout:not([data-callout="diagram"]) {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
   .print .markdown-preview-view .callout-content,
   .markdown-rendered .callout-content {display:block !important;height:auto !important;overflow:visible;}
   .markdown-rendered .callout-title {color:#222;}

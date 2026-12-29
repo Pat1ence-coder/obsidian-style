@@ -73,6 +73,9 @@ class FigureTools extends Component {
   constructor(plugin){super();this.plugin=plugin;this.app=plugin.app;this.documents=new Map();this.decorated=new WeakSet();this.contexts=new WeakMap();this.gesture=null;this.lastResizeTap=null;}
   onload(){
     this.attachDocument(this.app.workspace.containerEl?.ownerDocument);
+    const attachAll=()=>this.app.workspace.iterateAllLeaves?.(leaf=>this.attachDocument(leaf?.view?.containerEl?.ownerDocument));
+    attachAll();
+    this.app.workspace.onLayoutReady?.(attachAll);
     this.registerEvent(this.app.workspace.on('window-open',(_leaf,win)=>this.attachDocument(win.document)));
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>{
       const owner=this.documents.get(win.document);
@@ -80,7 +83,15 @@ class FigureTools extends Component {
     }));
     this.plugin.registerMarkdownPostProcessor((el,ctx)=>this.process(el,ctx));
   }
-  onunload(){this.endGesture();this.documents.clear();}
+  onunload(){
+    this.endGesture();
+    for(const doc of this.documents.keys()){
+      doc.querySelectorAll?.('.aw-figure-bar,.aw-figure-grip,.aw-figure-resize,.aw-figure-outline,.aw-figure-ghost')?.forEach(el=>el.remove());
+      doc.querySelectorAll?.('.aw-figure-editable')?.forEach(el=>el.classList.remove('aw-figure-editable','aw-figure-resizing','aw-figure-moving'));
+    }
+    this.documents.clear();
+    this.decorated=new WeakSet();
+  }
   enabled(){return this.plugin.data.settings.figureTools!==false;}
   attachDocument(doc){
     if(!doc||this.documents.has(doc))return;
@@ -110,7 +121,7 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||!this.viewOf(figure))return;
+    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
     if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
       syncCaption(figure);syncPressed(figure);return;
     }

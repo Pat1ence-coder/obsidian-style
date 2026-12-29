@@ -71,8 +71,8 @@
   .markdown-rendered pre code {white-space:inherit;font-size:inherit;}
   .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;box-shadow:none;padding:0 .12em;}
   .markdown-rendered mjx-container[display="true"] {overflow:visible;break-inside:avoid;margin:8pt 0;padding:3pt 0;}
-  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]),
-  .markdown-rendered .callout {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"],[data-callout="diagram"]),
+  .markdown-rendered .callout:not([data-callout="diagram"]) {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
   .print .markdown-preview-view .callout-content,
   .markdown-rendered .callout-content {display:block !important;height:auto !important;overflow:visible;}
   .markdown-rendered .callout-title {color:#222;}

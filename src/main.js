@@ -137,6 +137,7 @@ class WorkbenchPlugin extends Plugin {
         else if(file.path){
           for(const p of Object.keys(this.data.records))if(p===file.path||p.startsWith(file.path+'/'))Core.retractEmptyNewNote(this.data,p,today);
         }
+        this.scrollRuler?.forgetPath?.(file.path);
         if(this.data.reading){
           for(const p of Object.keys(this.data.reading))if(p===file.path||p.startsWith(file.path+'/'))delete this.data.reading[p];
         }
@@ -250,13 +251,14 @@ class WorkbenchPlugin extends Plugin {
     if(this.stopped || !this.app.workspace.getLeavesOfType(VIEW).length)return;
     if(!this.refreshTimer)this.refreshTimer=setTimeout(()=>{
       this.refreshTimer=null; if(this.stopped)return;
-      for(const leaf of this.app.workspace.getLeavesOfType(VIEW))leaf.view.refresh();
+      for(const leaf of this.app.workspace.getLeavesOfType(VIEW))leaf.view?.refresh?.();
     },1500);
   }
   async openWorkbench(){
     try {
       let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];
       if(!leaf){leaf=this.app.workspace.getLeaf('tab');await leaf.setViewState({type:VIEW,active:true});}
+      else if(!(leaf.view instanceof WorkbenchView)){await leaf.setViewState({type:VIEW,active:true});}
       await this.app.workspace.revealLeaf(leaf);
     }catch(error){new Notice('工作台打开失败，请尝试重新启用插件。');console.error(error);}
   }

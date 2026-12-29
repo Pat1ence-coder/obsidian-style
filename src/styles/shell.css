@@ -22,7 +22,7 @@ body:is(.theme-light,.theme-dark) {
   --text-accent-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --text-selection: var(--ds-selection);
   --interactive-normal: var(--ds-paper);
-  --interactive-hover: var(--ds-surface-hover);
+  --interactive-hover: color-mix(in srgb, var(--ds-heading) 6%, var(--ds-paper));
   --interactive-accent: var(--ds-accent);
   --interactive-accent-hover: var(--ds-accent-hover);
   --text-on-accent: var(--ds-on-accent);
@@ -108,7 +108,7 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   background: transparent;
   box-shadow: none;
 }
-.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"]) > .view-content,
+.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"],[data-type="aw-library"],[data-type="aw-annotation-center"],[data-type="empty"]) > .view-content,
 .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view,.markdown-source-view,.markdown-preview-view,.cm-editor,.cm-scroller) {
   background: transparent;
 }
@@ -135,9 +135,9 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: inset 0 0 0 1px var(--ds-border);}
 .workspace-tab-header.is-active .workspace-tab-header-inner-title {font-weight: 550;}
 /* Stacked tabs: preserve full vertical spines and opaque leaves so scrolled panes never bleed through. */
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-left: 1px solid var(--ds-border);}
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
-.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-inline-start: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header {background: var(--ds-shell);box-shadow: none;border-inline-end: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-container .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-header {padding: 8px 12px;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title,
 .workspace-leaf-content[data-type="file-explorer"] .nav-file-title {font-family: var(--ds-font-ui);}
@@ -146,9 +146,9 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   font-family: var(--ds-font-numeric);
   font-size: 11.5px;
   border: 1px solid var(--ds-border);
-  border-right: 0;
+  border-inline-end: 0;
   border-bottom: 0;
-  border-top-left-radius: 8px;
+  border-start-start-radius: 8px;
   background: var(--ds-bg);
   box-shadow: none;
   color: var(--ds-muted);
@@ -163,7 +163,8 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .notice {color: var(--ds-text);}
 .notice :is(a,.notice-message) {color: inherit;}
 :is(.menu,.suggestion-container,.prompt) {border-radius: 12px;}
-.vertical-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
+.modal.mod-settings .vertical-tab-header,
+.vertical-tab-header {background: var(--ds-shell);border-inline-end: 1px solid var(--ds-border);}
 .modal-container .modal-bg {background-color: rgba(var(--ds-ink-rgb),.24);}
 
 /* Keep open sidebars wide enough so tab icons and the collapse toggle never collide on narrow drags. */

@@ -236,3 +236,52 @@ test('library probe sets crossOrigin, records empty palettes without looping, sk
   view.expanded.delete('a');
   assert.equal(view.expanded.has('a'),false);
 });
+
+test('round-2 library guards: modify invalidates both dims and palettes, unsupported image MIME rejected, onunload stops probes, CSS guards intact',()=>{
+  const {lib,files,TFile,exports}=loadLibrary();
+  const imgFile=new TFile('img/chart.png',{size:200});
+  files.push(imgFile);
+  lib.dims.set(imgFile.path,{w:100,h:100});
+  lib.palettes.set(imgFile.path,['blue']);
+  // Simulate vault modify listener: both dims and palettes must be cleared even when dims existed.
+  const listeners={};
+  lib.registerEvent=()=>{};
+  lib.app.vault.on=(ev,fn)=>{listeners[ev]=fn;return {};};
+  lib.app.metadataCache.on=()=>({});
+  lib.app.workspace.on=()=>({});
+  lib.plugin.registerView=()=>{};
+  lib.plugin.addRibbonIcon=()=>{};
+  lib.plugin.addCommand=()=>{};
+  lib.onload();
+  let changedCalls=0;lib.changed=()=>{changedCalls++;};
+  listeners.modify(imgFile);
+  assert.equal(lib.dims.has(imgFile.path),false,'dims cleared on modify');
+  assert.equal(lib.palettes.has(imgFile.path),false,'palettes cleared on modify without short-circuit');
+  assert.equal(changedCalls,1);
+
+  // onunload sets stopped so pending image probe callbacks no longer mutate caches or trigger changed().
+  let pendingLoad=null;
+  class DelayedImage{
+    set src(_v){this.naturalWidth=64;this.naturalHeight=64;pendingLoad=()=>this.onload?.();}
+  }
+  lib.probe([lib.items().find(x=>x.path===imgFile.path)],{defaultView:{Image:DelayedImage}},{needColor:false});
+  lib.onunload();
+  pendingLoad?.();
+  assert.equal(lib.dims.has(imgFile.path),false,'probe callback after unload is ignored');
+
+  // Unsupported image/* MIME types (.heic, .tiff) are rejected by extractImageFiles.
+  const extracted=exports.extractImageFiles([
+    {name:'photo.heic',type:'image/heic'},
+    {name:'scan.tiff',type:'image/tiff'},
+    {name:'ok.webp',type:'image/webp'},
+    {name:'shot.png',type:'image/png'},
+  ]);
+  assert.deepEqual(Array.from(extracted,f=>f.name),['ok.webp','shot.png']);
+
+  // CSS guards for Lightbox framing and dark-mode card/star contrast.
+  const css=fs.readFileSync(path.join(__dirname,'../src/styles/library.css'),'utf8');
+  assert.match(css,/\.aw-lib-stage-frame \{[^}]*box-sizing: border-box;/);
+  assert.match(css,/\.aw-lib-stage-img \{[^}]*max-height: 100%;/);
+  assert.match(css,/body\.theme-dark \.aw-lib-card:hover/);
+  assert.match(css,/body\.theme-dark \.aw-lib-modal \.aw-lib-inspect-star:not\(\.is-on\)/);
+});

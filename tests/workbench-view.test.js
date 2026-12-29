@@ -320,7 +320,7 @@ test('tables look the same in Live Preview and reading view: academia is exclude
   assert.match(css,/\.callout\[data-callout="table"\] > \.callout-content \{width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;\}/);
   assert.match(css,/--table-row-alt-background-hover: var\(--table-row-background-hover\);/);
   assert.match(css,/\.academia table thead tr \{border:0;background:transparent;\}/);
-  assert.match(css,/table > tbody > tr:hover > td \{background-color: var\(--table-row-background-hover\);\}/);
+  assert.match(css,/table > tbody > tr:hover > :is\(td,th\) \{background-color: var\(--table-row-background-hover\);\}/);
   assert.doesNotMatch(css,/:is\(:not\(\.academia\),\.wideTable\) \.cm-table-widget \.table-wrapper/,'no forced full width in Live Preview');
   // Header labels stay on one line, so a short column is never squeezed to one Chinese character.
   assert.match(css,/table > thead \{--table-white-space: nowrap;\}/);
@@ -347,7 +347,38 @@ test('regression guards: keyboard range menu, dark-mode borders, tooltip clamp, 
   // Status bar stays opaque on the window sheet; print resets callouts cleanly even from dark mode.
   assert.match(snippet,/\.status-bar \{[^}]*background: var\(--ds-bg\);/);
   const print=snippet.slice(snippet.lastIndexOf('Source: src/styles/print.css'));
-  assert.match(print,/body:is\(\.theme-light,\.theme-dark\) :is\(\.markdown-rendered,\.markdown-source-view\) \.callout:not\(\[data-callout="figure"\],\[data-callout="table"\]\)/);
+  assert.match(print,/body:is\(\.theme-light,\.theme-dark\) :is\(\.markdown-rendered,\.markdown-source-view\) \.callout:not\(\[data-callout="figure"\],\[data-callout="table"\],\[data-callout="diagram"\]\)/);
   assert.match(print,/background-image:none;/);
   assert.match(print,/\.markdown-rendered :not\(pre\) > code \{[^}]*box-shadow:none;/);
+});
+
+test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table header, inline code, stacked tabs, RTL and bento grid',()=>{
+  const root=path.resolve(__dirname,'..');
+  const snippet=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8');
+  const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
+  // 1. --callout-color uses valid CSS <color> (rgb(...)) + color-mix() for Obsidian 1.15.1 compatibility.
+  assert.match(snippet,/\.callout\[data-callout\] \{--callout-color: rgb\(var\(--ds-tone-accent\)\);\}/);
+  assert.match(snippet,/color-mix\(in srgb, var\(--callout-color\) 8\.5%, transparent\)/);
+  assert.match(snippet,/\.callout\[data-callout="diagram"\] \{\s*--callout-color: rgb\(var\(--ds-tone-neutral\)\);/);
+  // 2. Table thead tr stays transparent so rounded header corners never bleed.
+  assert.match(snippet,/table > thead > tr \{background-color: transparent;\}/);
+  // 3. Reading View keeps Obsidian native list indentation (no 1.6em override).
+  assert.doesNotMatch(snippet,/\.markdown-rendered :is\(ul,ol\) \{padding-inline-start: 1\.6em;\}/);
+  // 4. Inline code scales proportionally (.875em) in headings and unifies Live Preview backticks.
+  assert.match(snippet,/\.markdown-rendered :not\(pre\) > code \{[^}]*font-size:\.875em;/);
+  assert.match(snippet,/\.cm-s-obsidian span\.cm-inline-code \{font-family:var\(--ds-font-mono\);font-size:\.875em;\}/);
+  assert.match(snippet,/\.cm-line:not\(\.HyperMD-codeblock\) \.cm-inline-code\.cm-formatting/);
+  // 5. Stacked tab headers match Obsidian 1.15.1 specificity; Settings modal divider beats core; RTL logical properties.
+  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header \{background: var\(--ds-shell\);box-shadow: none;border-inline-end: 1px solid var\(--ds-border\);\}/);
+  assert.match(snippet,/\.modal\.mod-settings \.vertical-tab-header,\s*\.vertical-tab-header \{background: var\(--ds-shell\);border-inline-end: 1px solid var\(--ds-border\);\}/);
+  assert.match(snippet,/body\.mod-rtl:is\(\.theme-light,\.theme-dark\) \{--nav-item-padding: 6px 22px 6px 12px;\}/);
+  assert.match(snippet,/\.search-input-container \{--input-height: 34px;\}/);
+  assert.match(snippet,/--interactive-hover: color-mix\(in srgb, var\(--ds-heading\) 6%, var\(--ds-paper\)\);/);
+  // 6. Translucent window rules stay inside @media screen and never double-tint .titlebar.
+  const wg=fs.readFileSync(path.join(root,'src/styles/window-glass.css'),'utf8');
+  assert.doesNotMatch(wg,/\.workspace-ribbon,\.titlebar/);
+  assert.match(wg,/\.workspace-tab-container \.workspace-tab-header\.is-active \{\s*background: var\(--ds-paper\) !important;\s*box-shadow: none !important;/);
+  // 7. Workbench bento day stats align with 3-col / 2-col divider breakpoints.
+  assert.match(plugin,/@container aw \(max-width:860px\) \{\s*\.aw-view \.aw-bento \.aw-card-day \.aw-stats \{grid-template-columns: repeat\(3,minmax\(0,1fr\)\);\}/);
+  assert.match(plugin,/@container aw \(max-width:600px\) \{\s*\.aw-view \.aw-bento \.aw-card-day \.aw-stats \{grid-template-columns: repeat\(2,minmax\(0,1fr\)\);\}/);
 });
