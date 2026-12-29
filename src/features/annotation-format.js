@@ -163,8 +163,32 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
   }
   return out;
 }
-// Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
-function replaceNoteAnnotation(markdown,ref,replacement){
+// Strip inline Markdown formatting so Reading View's mark.textContent matches source targets.
+function plainTarget(raw){
+  const codes=[];
+  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
+    .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
+  text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
+    const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
+    return bar>=0?clean.slice(bar+1):clean;
+  });
+  for(let prev='';prev!==text;){
+    prev=text;
+    text=text.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*\)/g,'$1');
+  }
+  return text
+    .replace(/\*\*\*([^*]+)\*\*\*/g,'$1')
+    .replace(/\*\*([^*]+)\*\*/g,'$1')
+    .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1$2')
+    .replace(/__([^_]+)__/g,'$1')
+    .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
+    .replace(/~~([^~]+)~~/g,'$1')
+    .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
+}
+const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;
+
+// Locate one annotation inside a full Markdown document by matching its recorded target/spec.
+function findNoteAnnotationMatch(markdown,ref){
   const source=String(markdown||'');
   const hits=collectNoteAnnotations(source);
   const same=a=>a.target===ref.target&&sameSpec(a,ref);
@@ -176,13 +200,19 @@ function replaceNoteAnnotation(markdown,ref,replacement){
   }
   if(!hit)throw Error('标注内容已变化，请刷新后重试。');
   const braceStart=hit.docFrom+(hit.from-hit.markFrom);
-  return source.slice(0,braceStart)+replacement+source.slice(hit.docTo);
+  return {hit,braceStart,docTo:hit.docTo};
+}
+// Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
+function replaceNoteAnnotation(markdown,ref,replacement){
+  const source=String(markdown||'');
+  const {braceStart,docTo}=findNoteAnnotationMatch(source,ref);
+  return source.slice(0,braceStart)+replacement+source.slice(docTo);
 }
 // Rewrite or remove one annotation inside a Markdown section after verifying target and spec match.
 function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement){
   const eol=sectionText.includes('\r\n')?'\r\n':'\n',lines=sectionText.split(eol);
   const hits=collectNoteAnnotations(lines.join('\n'),{allowFrontMatter:false})
-    .filter(a=>a.target===target&&sameSpec(a,oldSpec));
+    .filter(a=>matchesTarget(a.target,target)&&sameSpec(a,oldSpec));
   const hit=hits[ordinal]??(hits.length===1?hits[0]:null);
   if(!hit)throw Error('笔记内容已变化，请稍后重试。');
   const line=lines[hit.lineIndex];
@@ -284,27 +314,47 @@ function arrowHeadAt(to,ux,uy){
   return `M${fmtPt(a)} Q${fmtPt(m1)} ${fmtPt(to)} Q${fmtPt(m2)} ${fmtPt(b)}`;
 }
 // Long SVG connector from margin note (from) to target (to), supporting all 5 line styles.
-// attach: 'side' (edge-flush target) | 'top' | 'bottom' (inset target, routed through inter-line gap).
-function buildMarginConnector(side,lineStyle,from,to,attach='side'){
+// attach: 'side' (edge-flush target) | 'top' | 'bottom' (inset target, routed in the margin to
+// the inter-line gap first, then horizontally through whitespace so connectors never slash body text).
+function buildMarginConnector(side,lineStyle,from,to,attach='side',gutterX=null){
   const dx=to.x-from.x,dy=to.y-from.y,len=Math.max(1,Math.hypot(dx,dy));
   const sign=side==='left'?1:-1;
-  let c1,c2;
+  let evalAt,baseSvg,totalLen=len,maxWaveAmp=3.8;
   if(attach==='bottom'||attach==='top'){
-    const ch=attach==='bottom'?15:-15;
-    c1={x:from.x+dx*0.36,y:from.y+(to.y+ch-from.y)*0.35};
-    c2={x:to.x-sign*14,y:to.y+ch};
+    const gapY=to.y+(attach==='bottom'?8:-8);
+    const minX=Math.min(from.x,to.x),maxX=Math.max(from.x,to.x);
+    const rawGutter=Number.isFinite(gutterX)?gutterX:from.x+sign*Math.min(26,Math.abs(dx)*0.25);
+    const gx=Math.max(minX,Math.min(maxX,rawGutter));
+    const elbow={x:gx,y:gapY};
+    const marginDx=gx-from.x,colDx=to.x-gx;
+    const a1={x:from.x+marginDx*0.5,y:from.y};
+    const a2={x:gx-sign*Math.min(18,Math.abs(marginDx)*0.6),y:gapY};
+    const b1={x:gx+colDx*0.45,y:gapY};
+    const b2={x:to.x-sign*Math.min(12,Math.abs(colDx)*0.3),y:gapY};
+    const len1=Math.max(1,Math.hypot(gx-from.x,gapY-from.y));
+    const len2=Math.max(1,Math.hypot(to.x-gx,to.y-gapY));
+    totalLen=len1+len2;
+    const split=len1/totalLen;
+    evalAt=t=>{
+      if(t<=split)return cubicAt(from,a1,a2,elbow,split>0?t/split:0);
+      return cubicAt(elbow,b1,b2,to,split<1?(t-split)/(1-split):1);
+    };
+    baseSvg=`M${fmtPt(from)} C${fmtPt(a1)} ${fmtPt(a2)} ${fmtPt(elbow)} C${fmtPt(b1)} ${fmtPt(b2)} ${fmtPt(to)}`;
+    maxWaveAmp=2.4;
   }else{
     const bend=Math.max(-22,Math.min(22,(dy>=0?1:-1)*Math.min(10,Math.abs(dy)*0.12+6)));
-    c1={x:from.x+dx*0.36,y:from.y+bend};
-    c2={x:from.x+dx*0.72,y:to.y-bend*0.6};
+    const c1={x:from.x+dx*0.36,y:from.y+bend};
+    const c2={x:from.x+dx*0.72,y:to.y-bend*0.6};
+    evalAt=t=>cubicAt(from,c1,c2,to,t);
+    baseSvg=`M${fmtPt(from)} C${fmtPt(c1)} ${fmtPt(c2)} ${fmtPt(to)}`;
   }
-  const endT=cubicAt(from,c1,c2,to,0.98);
+  const endT=evalAt(0.985);
   const head=arrowHeadAt(to,endT.tx,endT.ty);
   const offsetCurve=off=>{
-    if(!off)return `M${fmtPt(from)} C${fmtPt(c1)} ${fmtPt(c2)} ${fmtPt(to)}`;
-    const pts=[];
-    for(let i=0;i<=18;i++){
-      const p=cubicAt(from,c1,c2,to,i/18);
+    if(!off)return baseSvg;
+    const steps=attach==='side'?18:28,pts=[];
+    for(let i=0;i<=steps;i++){
+      const p=evalAt(i/steps);
       pts.push({x:p.x-p.ty*off,y:p.y+p.tx*off});
     }
     return smoothPolyline(pts);
@@ -313,19 +363,20 @@ function buildMarginConnector(side,lineStyle,from,to,attach='side'){
   if(lineStyle==='dashed')return {lines:[offsetCurve(0)],head,dashed:true};
   if(lineStyle==='solid')return {lines:[offsetCurve(0)],head,dashed:false};
   if(lineStyle==='wavy'){
-    const waves=Math.max(2,Math.round(len/28)),samples=waves*8,pts=[];
+    const waves=Math.max(2,Math.round(totalLen/28)),samples=waves*8,pts=[];
     for(let i=0;i<=samples;i++){
-      const t=i/samples,p=cubicAt(from,c1,c2,to,t),env=Math.sin(t*Math.PI);
-      const across=Math.sin(t*waves*Math.PI*2)*3.8*env;
+      const t=i/samples,p=evalAt(t),env=Math.sin(t*Math.PI);
+      const across=Math.sin(t*waves*Math.PI*2)*maxWaveAmp*env;
       pts.push({x:p.x-p.ty*across,y:p.y+p.tx*across});
     }
     return {lines:[smoothPolyline(pts)],head,dashed:false};
   }
   if(lineStyle==='spiral'){
-    const turns=Math.min(2.4,Math.max(1.2,len/125)),amp=Math.min(11,Math.max(5.5,len*0.036));
-    const alongR=Math.min(len*0.085,(len/turns)*0.3),samples=Math.max(40,Math.ceil(turns*22)),pts=[];
+    const turns=Math.min(2.4,Math.max(1.2,totalLen/125));
+    const amp=Math.min(attach==='side'?11:5.5,Math.max(attach==='side'?5.5:3.2,totalLen*0.032));
+    const alongR=Math.min(totalLen*0.08,(totalLen/turns)*0.28),samples=Math.max(40,Math.ceil(turns*22)),pts=[];
     for(let i=0;i<=samples;i++){
-      const t=i/samples,p=cubicAt(from,c1,c2,to,t),ang=t*turns*Math.PI*2,rad=Math.sin(t*Math.PI)*(0.4+t*0.6);
+      const t=i/samples,p=evalAt(t),ang=t*turns*Math.PI*2,rad=Math.sin(t*Math.PI)*(0.4+t*0.6);
       const along=Math.sin(ang)*alongR*rad,across=Math.cos(ang)*amp*rad;
       pts.push({x:p.x+p.tx*along-p.ty*across,y:p.y+p.ty*along+p.tx*across});
     }
@@ -343,4 +394,4 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,collectNoteAnnotations,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};

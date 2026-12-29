@@ -38,6 +38,10 @@ body .cm-highlight:has(.aw-annot-target) {background-color: transparent;}
 .aw-annot-target.aw-annot-holds {position: relative;}
 /* Short targets of pinned notes stay on one line, so the note's anchor box is one box. */
 .aw-annot-target.aw-annot-keep {white-space: nowrap;}
+/* Obsidian sets overflow: hidden on table cells and overflow-x: auto on callout-content;
+   let inline annotations inside cells and non-table callouts stay visible without clipping or scrollbars. */
+.markdown-rendered :is(td,th):has(.aw-annot),
+.markdown-rendered .callout:not([data-callout="table"]) > .callout-content:has(.aw-annot) {overflow: visible;}
 
 /* The note. */
 .aw-annot {
@@ -359,8 +363,24 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
 .aw-ac-dot {flex: none;width: 8px;height: 8px;border-radius: 50%;background: var(--aw-annot-color);}
 .aw-ac-item.aw-annot-c-rainbow .aw-ac-dot {background: conic-gradient(rgb(var(--ds-tone-5,229,96,94)), rgb(var(--ds-tone-amber,184,134,22)), rgb(var(--ds-tone-2,31,148,97)), rgb(var(--ds-tone-accent,52,128,246)), rgb(var(--ds-tone-3,139,108,240)), rgb(var(--ds-tone-5,229,96,94)));}
 .aw-ac-target {flex: 1;min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;font-size: 12.5px;font-weight: 600;color: var(--ds-heading, var(--text-normal));}
-.aw-ac-actions {display: inline-flex;align-items: center;gap: 2px;opacity: 0;transition: opacity 120ms ease;}
-.aw-ac-item:is(:hover,:focus-within) .aw-ac-actions {opacity: 1;}
+.aw-ac-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, transparent, var(--ds-surface-hover, var(--background-modifier-hover)) 14px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.aw-ac-item.is-active .aw-ac-actions {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--aw-annot-color) 8%, var(--ds-paper, var(--background-primary))) 14px);
+}
+.aw-ac-item:is(:hover,:focus-within) .aw-ac-actions {opacity: 1;pointer-events: auto;}
 .aw-ac .aw-ac-act {
   display: inline-flex;
   align-items: center;
@@ -401,10 +421,11 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   :is(p,li,blockquote,td,th,.callout-content):has(.aw-annot),
   .aw-annot-target {break-inside: avoid;page-break-inside: avoid;}
   .markdown-reading-view .aw-annot .aw-annot-text {filter: none !important;opacity: 1 !important;box-shadow: none !important;background-color: transparent !important;}
+  .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px;}
   /* Margin notes revert to their native 6-direction pinned layout inside A4 margins so nothing clips off-page. */
   .aw-annot-margin-connector {display: none !important;}
   .aw-annot.aw-annot-in-margin .aw-annot-pin .aw-annot-text {
-    left: calc(var(--aw-annot-x) + var(--aw-annot-nudge, 0px)) !important;
+    left: var(--aw-annot-x) !important;
     top: var(--aw-annot-y) !important;
     width: max-content !important;
     max-width: 13.5em !important;

@@ -170,7 +170,7 @@ class TypingMotion extends Component{
       update(update){
         if(update.focusChanged&&!update.view.hasFocus){this.hide();return;}
         if(update.docChanged||update.selectionSet){this.schedule(true);return;}
-        if(update.geometryChanged||update.focusChanged){this.schedule(false);}
+        if(update.geometryChanged||update.viewportChanged||update.focusChanged){this.schedule(false);}
       }
       schedule(animate){
         if(this.destroyed)return;

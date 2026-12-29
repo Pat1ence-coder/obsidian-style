@@ -62,6 +62,9 @@
   :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :last-child {border-start-end-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :first-child {border-end-start-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :last-child {border-end-end-radius: var(--aw-table-inner-radius, 0px);}
+  /* Paint row hover on cells rather than the tr so rounded bottom corners never bleed square edges. */
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover {background-color: transparent;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > td {background-color: var(--table-row-background-hover);}
   /* Live Preview selection outline: where it meets the table's own edge it lies exactly on the frame
      (flush on all four sides, the frame's 10px curve at the corners) instead of core's fixed reach,
      which overshot the 1px frame. Inside the table core's insets stay. */

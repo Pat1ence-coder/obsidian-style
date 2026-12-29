@@ -61,7 +61,7 @@ function fixture(options={}){
   const files=['研究/Attention 机制与梯度推导.md','实验/检索模型消融实验.md','工程/推理服务延迟排查.md','研究/对比学习阅读笔记.md','工程/数据集版本说明.md','记录/本周实验安排.md'].map((filePath,i)=>new TFile(filePath,now.getTime()-i*43200000));
   const opened=[],nativeCommands=[],notices=[],created=[];
   const app={vault:{getMarkdownFiles:()=>files,getAbstractFileByPath:p=>files.find(f=>f.path===p)||created.find(([c])=>c===p),create:async(p,text)=>{created.push([p,text]);}},workspace:{getLeaf:()=>({openFile:async file=>opened.push(file.path)})},commands:{executeCommandById:id=>{nativeCommands.push(id);return true;}}};
-  const obsidian={...(options.getIcon?{getIcon:options.getIcon}:{}),TFile,Notice:class{constructor(text){notices.push(text);}},ItemView:class{constructor(){this.app=app;this.contentEl=content;}},setIcon(node,name){
+  const obsidian={...(options.getIcon?{getIcon:options.getIcon}:{}),...(options.Menu?{Menu:options.Menu}:{}),TFile,Notice:class{constructor(text){notices.push(text);}},ItemView:class{constructor(){this.app=app;this.contentEl=content;}},setIcon(node,name){
     const svg=document.createElement('svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('xmlns','http://www.w3.org/2000/svg');
     const drawing=document.createElement('path');drawing.setAttribute('d',iconPaths[name]||iconPaths['file-text']);svg.appendChild(drawing);node.appendChild(svg);
   }};

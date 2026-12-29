@@ -6,7 +6,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=require('../core');
 const Format=require('./annotation-format');
 const Center=require('./annotation-center');
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -286,7 +286,7 @@ function restoreMarginSizer(sizer){
   }
 }
 
-function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect){
+function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect,textBounds=null){
   const pin=noteEl.querySelector?.('.aw-annot-pin');
   if(!pin)return null;
   const pinRect=pin.getBoundingClientRect(),markRect=markEl.getBoundingClientRect(),textRect=textEl.getBoundingClientRect();
@@ -294,15 +294,21 @@ function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect
     x:(side==='left'?textRect.right+7:textRect.left-7)-pinRect.left,
     y:textRect.top+textRect.height/2-pinRect.top,
   };
-  // When neighbouring body text sits between the target and the margin, route through the inter-line gap.
-  const inset=sizerRect?(side==='left'?markRect.left-sizerRect.left:sizerRect.right-markRect.right):0;
+  const colLeft=textBounds?textBounds.left:sizerRect?.left;
+  const colRight=textBounds?textBounds.right:sizerRect?.right;
+  // When neighbouring body text sits between the target and the margin, route down/up in the
+  // margin first and then horizontally through the inter-line gap so lines never cut across text.
+  const inset=Number.isFinite(colLeft)&&Number.isFinite(colRight)
+    ?(side==='left'?markRect.left-colLeft:colRight-markRect.right):0;
   const markMidY=markRect.top+markRect.height/2,textMidY=textRect.top+textRect.height/2;
   const attach=inset>14?(textMidY<markMidY-6?'top':'bottom'):'side';
   const to=attach==='side'
     ?{x:(side==='left'?markRect.left-4:markRect.right+4)-pinRect.left,y:markMidY-pinRect.top}
     :{x:(side==='left'?markRect.left+Math.min(18,markRect.width*0.28):markRect.right-Math.min(18,markRect.width*0.28))-pinRect.left,
       y:(attach==='bottom'?markRect.bottom+2:markRect.top-2)-pinRect.top};
-  const geom=buildMarginConnector(side,lineStyle,from,to,attach);
+  const gutterX=Number.isFinite(colLeft)&&Number.isFinite(colRight)
+    ?(side==='left'?colLeft-8:colRight+8)-pinRect.left:null;
+  const geom=buildMarginConnector(side,lineStyle,from,to,attach,gutterX);
   const svg=doc.createElementNS(SVG,'svg');
   svg.setAttribute('class','aw-annot-margin-connector'+(geom.dashed?' is-dashed':''));
   svg.setAttribute('width','1');svg.setAttribute('height','1');
@@ -483,32 +489,45 @@ class Annotations extends Component{
     };
     if(!avail.left&&!avail.right){scheduleClamp(sizer);return;}
 
-    const counts={left:0,right:0},buckets={left:[],right:[]};
-    let placedAny=false;
+    // Pass 1: choose eligible notes (skipping callouts/tables that clip overflow) and enter margin
+    // mode together so every collapsed .aw-annot-room spacer settles before measuring final Y.
+    const counts={left:0,right:0},selected=[];
     for(let i=0;i<notes.length;i++){
       const noteEl=notes[i],markEl=noteEl.closest?.('.aw-annot-target'),textEl=noteEl.querySelector?.('.aw-annot-pin .aw-annot-text');
-      if(!markEl||!textEl)continue;
+      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper'))continue;
       const meta=this.noteMeta.get(noteEl);
       const dir=meta?.spec?.dir||(noteEl.className.match(/aw-annot-(nw|n|ne|sw|s|se)\b/)||[])[1]||'se';
       const lineStyle=meta?.spec?.line||(noteEl.className.match(/aw-annot-(double|dashed|solid|wavy|spiral)\b/)||[])[1]||'double';
       const targetRect=markEl.getBoundingClientRect();
       const side=chooseMarginSide(dir,mode,avail,counts,targetRect,sizerRect);
       if(!side)continue;
-      counts[side]++;placedAny=true;
+      counts[side]++;
       noteEl.classList.add('aw-annot-in-margin','aw-annot-margin-'+side);
       textEl.style.width=`${marginW}px`;
       textEl.style.left='0px';textEl.style.top='0px';
       textEl.style.transform='none';textEl.style.visibility='hidden';
-      const height=Math.max(20,Math.ceil(textEl.getBoundingClientRect().height||textEl.scrollHeight||22));
-      const x=side==='left'?-marginW-MARGIN_CONNECTOR_GAP:sizerRect.width+MARGIN_CONNECTOR_GAP;
-      const targetY=targetRect.top-sizerRect.top+targetRect.height/2;
-      buckets[side].push({id:i,noteEl,markEl,textEl,side,lineStyle,x,height,desiredY:targetY-height/2});
+      selected.push({id:i,noteEl,markEl,textEl,side,lineStyle});
     }
-    if(!placedAny){scheduleClamp(sizer);return;}
+    if(!selected.length){scheduleClamp(sizer);return;}
 
     sizer.classList.add('aw-annot-margin-sizer');
+    // Pass 2: measure true post-collapse target & text boxes, distribute without overlap, then draw connectors.
+    const postSizerRect=sizer.getBoundingClientRect();
+    const cs=doc?.defaultView?.getComputedStyle?.(sizer);
+    const textBounds={
+      left:postSizerRect.left+(parseFloat(cs?.paddingLeft)||0),
+      right:postSizerRect.right-(parseFloat(cs?.paddingRight)||0),
+    };
+    const buckets={left:[],right:[]};
+    for(const c of selected){
+      const targetRect=c.markEl.getBoundingClientRect();
+      const height=Math.max(20,Math.ceil(c.textEl.getBoundingClientRect().height||c.textEl.scrollHeight||22));
+      const x=c.side==='left'?-marginW-MARGIN_CONNECTOR_GAP:postSizerRect.width+MARGIN_CONNECTOR_GAP;
+      const targetY=targetRect.top-postSizerRect.top+targetRect.height/2;
+      buckets[c.side].push({...c,x,height,desiredY:targetY-height/2});
+    }
     content?.classList?.toggle?.('aw-has-right-margin-annot',buckets.right.length>0);
-    const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(sizerRect.height));
+    const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(postSizerRect.height));
     for(const side of ['left','right']){
       if(!buckets[side].length)continue;
       const positioned=distributeMarginNotes(buckets[side],docHeight,MARGIN_GAP);
@@ -516,7 +535,7 @@ class Annotations extends Component{
         const pin=p.noteEl.querySelector?.('.aw-annot-pin');
         if(!pin)continue;
         const pinRect=pin.getBoundingClientRect();
-        const pinX=pinRect.left-sizerRect.left,pinY=pinRect.top-sizerRect.top;
+        const pinX=pinRect.left-postSizerRect.left,pinY=pinRect.top-postSizerRect.top;
         p.textEl.style.left=`${Math.round(p.x-pinX)}px`;
         p.textEl.style.top=`${Math.round(p.y-pinY)}px`;
         p.textEl.style.visibility='visible';
@@ -534,7 +553,7 @@ class Annotations extends Component{
       }
       for(const p of positioned){
         const pin=p.noteEl.querySelector?.('.aw-annot-pin');
-        const svg=makeMarginConnectorEl(doc,p.noteEl,p.textEl,p.markEl,side,p.lineStyle,sizerRect);
+        const svg=makeMarginConnectorEl(doc,p.noteEl,p.textEl,p.markEl,side,p.lineStyle,postSizerRect,textBounds);
         if(pin&&svg)pin.appendChild(svg);
       }
     }
@@ -662,7 +681,7 @@ class Annotations extends Component{
     const noteEl=markEl?.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
     const info=meta?.ctx?.getSectionInfo?.(meta.el);
     if(meta&&info){
-      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&a.target===meta.target&&sameSpec(a,meta.spec));
+      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&sameSpec(a,meta.spec));
       if(inSec[meta.ordinal])return inSec[meta.ordinal];
       if(inSec.length===1)return inSec[0];
     }
@@ -675,7 +694,7 @@ class Annotations extends Component{
     el.classList.add('aw-annot-jump-flash');
     el.ownerDocument?.defaultView?.setTimeout?.(()=>el.classList.remove('aw-annot-jump-flash'),FLASH_MS);
   }
-  async openLeafForPath(filePath){
+  async openLeafForPath(filePath,line=null){
     const leaves=this.app?.workspace?.getLeavesOfType?.('markdown')||[];
     if(!filePath)return this.activeMarkdownLeaf()||leaves[0]||null;
     let leaf=leaves.find(l=>l.view?.file?.path===filePath);
@@ -683,13 +702,15 @@ class Annotations extends Component{
       const file=this.app?.vault?.getAbstractFileByPath?.(filePath);
       if(!file)return null;
       leaf=this.app.workspace.getLeaf('tab');
-      await leaf.openFile(file,{active:true});
+      const state={active:true};
+      if(Number.isInteger(line))state.eState={line};
+      await leaf.openFile(file,state);
     }
     return leaf;
   }
   async jumpToAnnotation(filePath,item){
     if(!item)return false;
-    const leaf=await this.openLeafForPath(filePath);
+    const leaf=await this.openLeafForPath(filePath,item.lineIndex);
     const view=leaf?.view;
     if(!leaf||!view)return false;
     this.app?.workspace?.setActiveLeaf?.(leaf,{focus:true});
@@ -701,11 +722,19 @@ class Annotations extends Component{
       view.editor.focus?.();
     }else{
       const marks=[...(view.contentEl?.querySelectorAll?.('.markdown-reading-view .aw-annot-target')||[])];
-      const hit=marks.find(m=>{
+      const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
         const info=meta?.ctx?.getSectionInfo?.(meta.el);
-        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&meta.target===item.target&&sameSpec(meta.spec,item);
+        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&sameSpec(meta.spec,item);
       });
+      let hit=matching[0]||null;
+      if(matching.length>1){
+        const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
+        const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
+        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&sameSpec(a,item)):[];
+        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
+        if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
+      }
       if(hit&&typeof hit.scrollIntoView==='function'){
         hit.scrollIntoView({block:'center'});
         this.pulseTarget(hit);
@@ -754,16 +783,18 @@ class Annotations extends Component{
   async rewriteNoteItem(filePath,item,replacement){
     const leaf=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).find(l=>l.view?.file?.path===filePath);
     if(leaf?.view?.getMode?.()==='source'&&leaf.view.editor){
-      const ed=leaf.view.editor,raw=ed.getValue();
-      const updated=replaceNoteAnnotation(raw,item,replacement);
-      const fromPos=ed.offsetToPos?ed.offsetToPos(item.docFrom+(item.from-item.markFrom)):{line:item.lineIndex,ch:item.from};
-      const toPos=ed.offsetToPos?ed.offsetToPos(item.docTo):{line:item.lineIndex,ch:item.to};
-      if(typeof ed.replaceRange==='function'&&updated!==raw){
-        ed.replaceRange(replacement,fromPos,toPos);
-      }
-      if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
-      this.scheduleCenterSync(true);
-      return true;
+      try{
+        const ed=leaf.view.editor,raw=ed.getValue();
+        const match=findNoteAnnotationMatch(raw,item);
+        const fromPos=ed.offsetToPos?ed.offsetToPos(match.braceStart):{line:match.hit.lineIndex,ch:match.hit.from};
+        const toPos=ed.offsetToPos?ed.offsetToPos(match.docTo):{line:match.hit.lineIndex,ch:match.hit.to};
+        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==replacement){
+          ed.replaceRange(replacement,fromPos,toPos);
+        }
+        if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
+        this.scheduleCenterSync(true);
+        return true;
+      }catch(error){new Notice(error?.message||'修改标注失败。');return false;}
     }
     const file=filePath?this.app?.vault?.getAbstractFileByPath?.(filePath):null;
     if(!file){new Notice('找不到这条标注所在的笔记。');return false;}
@@ -892,16 +923,7 @@ class Annotations extends Component{
     const raw=view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(file);
     const title=file.basename||file.name?.replace(/\.md$/i,'')||'当前笔记';
     const items=collectNoteAnnotations(raw);
-    const jump=item=>{
-      if(view.getMode?.()==='source'&&view.editor){
-        const pos={line:item.lineIndex,ch:item.markFrom},end={line:item.lineIndex,ch:item.to};
-        view.editor.setCursor(pos);
-        view.editor.scrollIntoView?.({from:pos,to:end},true);
-        view.editor.focus?.();
-      }else{
-        view.currentMode?.applyScroll?.(item.lineIndex);
-      }
-    };
+    const jump=item=>void this.jumpToAnnotation(file.path,item);
     const copy=async()=>{
       const md=formatAnnotationSummary(title,items);
       const clip=this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
@@ -935,6 +957,7 @@ class Annotations extends Component{
   }
   add(editor){
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
+    if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}

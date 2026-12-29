@@ -325,3 +325,36 @@ test('Live Preview figure edits go straight to CodeMirror without scrolling to t
   assert.equal(await tools.edit(figure,(lines,block)=>Edit.setMeta(lines,block,'right')),false,'no change: nothing dispatched');
   assert.equal(dispatched.length,1);
 });
+
+test('single-clicking resize handle on an unsized wide image never jumps or writes, tall portraits lift maxHeight on drag, and mosaic/grip CSS guards stay intact',async()=>{
+  const {tools,doc,figure,embed,img}=resizeSetup();
+  let writes=0;tools.edit=async()=>{writes++;return true;};
+  // Single click (no pointermove >= 3px): maxWidth stays untouched and nothing is written.
+  tools.startResize({clientX:810},figure,embed,0);
+  assert.ok(!img.style.maxWidth,'screen width cap is not lifted before actual drag');
+  doc.fire('pointerup');await new Promise(r=>setImmediate(r));
+  assert.equal(writes,0);assert.equal(img.style.width,'');assert.equal(img.style.maxWidth,'');
+
+  // Actual drag on a tall portrait lifts maxHeight/objectFit during drag and cleans them on cancel.
+  img.naturalWidth=400;img.naturalHeight=1200;
+  tools.startResize({clientX:810},figure,embed,0);
+  doc.fire('pointermove',{clientX:750});
+  assert.equal(img.style.maxHeight,'none');assert.equal(img.style.objectFit,'initial');
+  doc.fire('pointercancel');
+  assert.equal(img.style.maxHeight,'');assert.equal(img.style.objectFit,'');
+
+  // Window blur aborts an active drag cleanly.
+  const winEvents=new Map();
+  doc.defaultView={addEventListener:(t,fn)=>winEvents.set(t,fn),removeEventListener:t=>winEvents.delete(t)};
+  tools.startResize({clientX:810},figure,embed,0);
+  assert.ok(winEvents.has('blur'));
+  winEvents.get('blur')();
+  assert.equal(tools.gesture,null);assert.equal(winEvents.size,0);
+
+  // CSS guards: grip at bottom-left (bottom-right for right-aligned), mosaic scoped to first <p>.
+  const toolsCss=fs.readFileSync(path.join(__dirname,'../src/styles/figure-tools.css'),'utf8');
+  assert.match(toolsCss,/\.aw-figure-grip \{\s*position:absolute;left:8px;bottom:8px;/);
+  assert.match(toolsCss,/\[data-callout-metadata="right"\] \.aw-figure-grip \{left:auto;right:8px;\}/);
+  const figCss=fs.readFileSync(path.join(__dirname,'../src/styles/figures.css'),'utf8');
+  assert.match(figCss,/\[data-callout-metadata\^="mosaic-"\] > \.callout-content > p:first-of-type > \.image-embed:first-of-type \{grid-column:1;grid-row:span 2;\}/);
+});

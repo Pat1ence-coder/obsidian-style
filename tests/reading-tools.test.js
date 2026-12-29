@@ -654,3 +654,70 @@ test('adjacent annotation navigation, quick annotate, cross-vault index, rewrite
     if(style==='double')assert.equal(c.lines.length,2);
   }
 });
+
+test('regression guards: reading memory survives top reopen, formatted & shifted annotation rewrites, multiline add guard, inset margin routing and caret viewport recovery',async()=>{
+  // 1. Reopening a note at top (progress 0) must NOT wipe saved reading memory; scrolling away then back to top clears it.
+  const f=rulerFixture();
+  f.scroller.scrollTop=0;
+  let savedCalls=[];
+  f.ruler.plugin.data.reading={'note.md':{p:0.55,line:40,text:'XOR',hp:0.4,at:1}};
+  f.ruler.plugin.saveReading=(p,m)=>{savedCalls.push([p,m]);};
+  f.ruler.update(f.view);
+  assert.equal(f.entry.resume.hidden,false);
+  assert.equal(savedCalls.length,0,'opening at top does not schedule a null overwrite');
+  f.scroller.scrollTop=750; // progress = 0.50 -> hasScrolledAway = true
+  f.ruler.update(f.view);
+  assert.equal(savedCalls.length,1);assert.ok(savedCalls[0][1]&&savedCalls[0][1].p>0.4);
+  f.scroller.scrollTop=0; // deliberately scrolled back to top
+  f.ruler.update(f.view);
+  assert.equal(savedCalls.length,2);assert.equal(savedCalls[1][1],null);
+
+  // 2. Formatted target matching (bold, inline code, wikilink alias) works in Reading-view section rewrites.
+  assert.equal(A.plainTarget('**粗体**与`code`和[[路径|别名]]'),'粗体与code和别名');
+  const fmtSec='正文 ==**重要概念**=={原注|红} 后文';
+  const fmtEdited=A.replaceSectionAnnotation(fmtSec,'重要概念',A.parseAnnotation('{原注|红}'),0,'{改后|绿}');
+  assert.equal(fmtEdited,'正文 ==**重要概念**=={改后|绿} 后文');
+
+  // 3. Annotation Center rewriteNoteItem uses relocated offsets in Live Preview & catches stale errors without corrupting text.
+  const notices=[];
+  const {Annotations}=loadModule('annotations.js',{
+    obsidian:{...obsidianStub,Notice:class{constructor(m){notices.push(m);}}},
+    '@codemirror/view':{},'@codemirror/language':{},
+  });
+  let editorDoc='新增前言段落，把后续行全部往后推了很远。\n\n测试 ==旧目标=={旧批注|红} 尾文';
+  const origDoc='测试 ==旧目标=={旧批注|红} 尾文';
+  const staleItem=A.collectNoteAnnotations(origDoc)[0];
+  const offsetToPos=off=>{const before=editorDoc.slice(0,off).split('\n');return {line:before.length-1,ch:before.at(-1).length};};
+  const posToOffset=pos=>{const ls=editorDoc.split('\n');return ls.slice(0,pos.line).reduce((n,l)=>n+l.length+1,0)+pos.ch;};
+  const editor={
+    getValue:()=>editorDoc,
+    offsetToPos,
+    replaceRange(rep,from,to){editorDoc=editorDoc.slice(0,posToOffset(from))+rep+editorDoc.slice(posToOffset(to));},
+  };
+  const ann=new Annotations({
+    app:{workspace:{on(){},getLeavesOfType:()=>[{view:{file:{path:'n.md'},getMode:()=>'source',editor}}]},vault:{}},
+    data:{settings:{}},
+  });
+  const ok=await ann.rewriteNoteItem('n.md',staleItem,'{已改|绿}');
+  assert.equal(ok,true);
+  assert.equal(editorDoc,'新增前言段落，把后续行全部往后推了很远。\n\n测试 ==旧目标=={已改|绿} 尾文');
+  const missingOk=await ann.rewriteNoteItem('n.md',staleItem,'{再改}');
+  assert.equal(missingOk,false,'stale mismatch is caught and reported via Notice');
+  assert.match(notices.at(-1),/已变化/);
+
+  // 4. Multi-line selection in add() is rejected cleanly.
+  let modalOpened=false;
+  ann.openModal=()=>{modalOpened=true;};
+  ann.add({getSelection:()=>'第一行\n第二行',replaceSelection(){throw Error('should not write');}});
+  assert.equal(modalOpened,false);
+  assert.match(notices.at(-1),/单行/);
+
+  // 5. Inset margin connector routes down in the margin to gapY before crossing horizontally into the text column.
+  const conn=A.buildMarginConnector('right','solid',{x:280,y:120},{x:100,y:40},'bottom',240);
+  // Two cubic segments (margin drop to elbow x=240, y=48, then horizontal along y=48 to x=100, y=40).
+  assert.match(conn.lines[0],/^M280 120 C.* 240 48 C.* 48 100 40$/);
+
+  // 6. TypingMotion re-schedules caret measurement on viewportChanged (scrolling cursor out & back).
+  const tmSrc=fs.readFileSync(path.join(root,'src/features/typing-motion.js'),'utf8');
+  assert.match(tmSrc,/update\.geometryChanged\|\|update\.viewportChanged\|\|update\.focusChanged/);
+});

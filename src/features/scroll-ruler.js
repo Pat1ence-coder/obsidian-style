@@ -142,9 +142,9 @@ class ScrollRuler extends Component{
     const entry={
       owner,el,ticksBox,ticks:[],hmarksBox,hmarks:[],heads,marks:[],panel,panelItems:[],resume,knob,label,
       frame:0,glideFrame:0,memoryTimer:0,pendingMemory:null,win,
-      hoverY:null,dragging:false,endDrag:null,
+      hoverY:null,panelHover:false,dragging:false,endDrag:null,
       sectionSig:'',knownStarts:new Map(),
-      filePath:undefined,savedMemory:null,resumeFraction:null
+      filePath:undefined,savedMemory:null,resumeFraction:null,hasScrolledAway:false
     };
     this.entries.set(view,entry);
     resume.addEventListener('pointerdown',event=>{
@@ -153,6 +153,8 @@ class ScrollRuler extends Component{
       this.jumpTo(view,entry.resumeFraction,true);
     });
     panel.addEventListener('pointerdown',event=>event.stopPropagation());
+    panel.addEventListener('pointerenter',()=>{entry.panelHover=true;});
+    panel.addEventListener('pointerleave',()=>{entry.panelHover=false;});
     // scroll does not bubble; capture it from whichever scroller the current mode uses.
     owner.registerDomEvent(host,'scroll',()=>this.schedule(view),{capture:true});
     owner.registerDomEvent(host,'wheel',event=>{if(!inside(el,event.target))this.stopGlide(entry);},{passive:true});
@@ -197,6 +199,11 @@ class ScrollRuler extends Component{
     const raw=nextPath&&this.plugin.data?.reading?.[nextPath];
     entry.savedMemory=raw?{...raw}:null;
     entry.resumeFraction=null;
+    entry.hasScrolledAway=false;
+  }
+  cancelMemory(entry){
+    if(entry?.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
+    if(entry)entry.pendingMemory=null;
   }
   queueMemory(entry,sample){
     if(!entry.filePath||!this.memoryEnabled()||typeof this.plugin.saveReading!=='function')return;
@@ -261,7 +268,9 @@ class ScrollRuler extends Component{
       entry.resume.hidden=false;
       entry.resume.style.top=`${(resume*100).toFixed(2)}%`;
     }else entry.resume.hidden=true;
-    if(entry.savedMemory===null||Math.abs(progress-(resume??-1))>0.01)
+    if(progress>0.03&&progress<0.98)entry.hasScrolledAway=true;
+    const atTopWithSaved=entry.savedMemory!==null&&!entry.hasScrolledAway&&progress<=0.03;
+    if(!entry.glideFrame&&!atTopWithSaved&&(entry.savedMemory===null||Math.abs(progress-(resume??-1))>0.01))
       this.queueMemory(entry,makeMemory(progress,headings,fractions,current));
   }
   // Headings up to the configured max level with their cleaned display text and 0-based source lines.
@@ -387,7 +396,7 @@ class ScrollRuler extends Component{
         item.style.setProperty('--aw-head-indent',String(h.level-minLevel));
         item.dataset.line=String(h.line);item.dataset.fraction=String(fractions[i]);
         item.title=h.text;item.textContent=h.text;
-        if(i===current&&!wasCurrent)item.scrollIntoView?.({block:'nearest'});
+        if(i===current&&!wasCurrent&&!entry.glideFrame&&!entry.panelHover)item.scrollIntoView?.({block:'nearest'});
       });
       for(const extra of entry.panelItems.splice(headings.length))extra.remove();
     }else for(const extra of entry.panelItems.splice(0))extra.remove();
@@ -412,6 +421,7 @@ class ScrollRuler extends Component{
     const s=this.scroller(view),entry=this.entries.get(view);
     if(!s||!Number.isFinite(fraction))return;
     this.stopGlide(entry);
+    this.cancelMemory(entry);
     const target=topFor(fraction,s.scrollHeight,s.clientHeight);
     if(!smooth||!entry||typeof entry.win?.requestAnimationFrame!=='function'||reducedMotion(entry.win)||Math.abs(target-s.scrollTop)<=2){
       s.scrollTop=target;return;
@@ -423,7 +433,7 @@ class ScrollRuler extends Component{
       const latestTarget=topFor(fraction,s.scrollHeight,s.clientHeight);
       s.scrollTop=t>=1?latestTarget:Math.round(start+(latestTarget-start)*eased);
       if(t<1)entry.glideFrame=entry.win.requestAnimationFrame(step);
-      else entry.glideFrame=0;
+      else{entry.glideFrame=0;this.schedule(view);}
     };
     entry.glideFrame=entry.win.requestAnimationFrame(step);
   }
@@ -433,6 +443,8 @@ class ScrollRuler extends Component{
     event.preventDefault();
     entry.endDrag?.();
     this.stopGlide(entry);
+    const pid=event.pointerId;
+    if(pid!=null)try{entry.el.setPointerCapture?.(pid);}catch{}
     const doc=entry.el.ownerDocument,jump=e=>{
       const rect=entry.el.getBoundingClientRect();
       if(!(rect.height>0))return;
@@ -443,6 +455,7 @@ class ScrollRuler extends Component{
     };
     entry.dragging=true;entry.el.classList.add('is-dragging');jump(event);
     const up=()=>{
+      if(pid!=null)try{entry.el.releasePointerCapture?.(pid);}catch{}
       doc.removeEventListener?.('pointermove',jump);
       doc.removeEventListener?.('pointerup',up);
       doc.removeEventListener?.('pointercancel',up);

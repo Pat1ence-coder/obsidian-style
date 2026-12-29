@@ -24,16 +24,10 @@ const bundled=`'use strict';\nconst __awModules={${factories}};\nconst __awCache
 const styleSource=path.join(source,'styles');
 const cssParts=names=>names.map(name=>`/* Source: src/styles/${name}.css */\n`+fs.readFileSync(path.join(styleSource,name+'.css'),'utf8')).join('\n');
 const generated='/* GENERATED from src/styles. Edit the source modules, then run npm run build. */\n';
-// Scope the shared tokens in the plugin output so stylesheet load order cannot
-// override document print tokens (especially when exporting from dark mode).
-// The view's pane (leaf) gets the tokens too: it paints the dashboard background behind the header.
-const LEAF='.workspace-leaf-content[data-type="algorithm-workbench"]';
-// The image library, annotation center and dialogs read the same tokens.
-const ROOTS=[LEAF,'.aw-view','.aw-figure-modal','.aw-lib','.aw-lib-modal','.workspace-leaf-content[data-type="aw-annotation-center"]','.aw-annot-center','.aw-annot-modal'];
-const pluginTokens=fs.readFileSync(path.join(styleSource,'tokens.css'),'utf8')
-  // body → the plugin's own roots (pane, view, modal); body.theme-dark keeps its class qualifier
-  // so dark mode applies inside the plugin too.
-  .replace(/\bbody((?:\.[\w-]+)*)\s*\{/g,(_match,classes)=>classes?ROOTS.map(r=>`body${classes} ${r}`).join(', ')+' {':ROOTS.join(', ')+' {');
+// Emit the shared tokens at zero specificity on screen only so the plugin works standalone
+// without the document snippet, while never overriding warm-paper (body.aw-glass) or print.css.
+const pluginTokens='@media screen {\n'+fs.readFileSync(path.join(styleSource,'tokens.css'),'utf8')
+  .replace(/\bbody((?:\.[\w-]+)*)\s*\{/g,(_match,classes)=>`:where(body${classes}) {`)+'\n}';
 const pluginOut=path.join(root,'dist/algorithm-workbench'),snippetOut=path.join(root,'dist/snippets');
 fs.mkdirSync(pluginOut,{recursive:true});fs.mkdirSync(snippetOut,{recursive:true});
 fs.writeFileSync(path.join(pluginOut,'styles.css'),generated+pluginTokens+'\n'+cssParts(['materials','workbench','workbench-glass','figure-tools','reading-tools','typing-motion','annotations','library']));

@@ -67,14 +67,14 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-kpi-glow::after {content: "";position: absolute;left: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
 /* The title never truncates: on a narrow card the badge wraps to its own line instead. */
 .aw-view .aw-kpi-head {display: flex;flex-wrap: wrap;align-items: center;gap: 8px 10px;}
-.aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb),.06), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
+.aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px var(--ds-border), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
 .aw-view .aw-kpi-icon svg {width: 17px;height: 17px;stroke-width: 1.9;}
 .aw-view .aw-kpi-label {flex: 1 0 auto;margin: 0;font-size: 14px;font-weight: 600;color: var(--ds-heading);white-space: nowrap;}
-.aw-view .aw-kpi .aw-badge {border: 0;border-radius: 999px;padding: 3px 10px;font-size: 12px;color: var(--ds-heading);background: rgba(255,255,255,.88);box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb),.06);}
+.aw-view .aw-kpi .aw-badge {border: 0;border-radius: 999px;padding: 3px 10px;font-size: 12px;color: var(--ds-heading);background: rgba(255,255,255,.88);box-shadow: 0 0 0 1px var(--ds-border);}
 .aw-view .aw-kpi-value {display: flex;align-items: baseline;gap: 8px;margin-top: auto;padding-top: 20px;white-space: nowrap;}
 .aw-view .aw-kpi-value strong {font-family: var(--ds-font-numeric);font-size: 38px;font-weight: 500;line-height: 1.05;letter-spacing: -.03em;font-variant-numeric: tabular-nums;color: var(--ds-heading);}
 .aw-view .aw-kpi-value .aw-unit {font-size: 13px;color: var(--ds-muted);}
-.aw-view .aw-kpi-foot {display: flex;align-items: baseline;gap: 6px;margin-top: 10px;padding-top: 10px;border-top: 1px dashed rgba(var(--ds-ink-rgb),.1);font-size: 12px;color: var(--ds-muted);}
+.aw-view .aw-kpi-foot {display: flex;align-items: baseline;gap: 6px;margin-top: 10px;padding-top: 10px;border-top: 1px dashed var(--ds-border);font-size: 12px;color: var(--ds-muted);}
 .aw-view .aw-kpi-foot strong {margin-left: auto;font-family: var(--ds-font-numeric);font-size: 14px;font-weight: 600;color: var(--ds-heading);font-variant-numeric: tabular-nums;}
 
 /* Today: two progress bars against the recent daily mean, small counts, one primary action. */
@@ -97,7 +97,7 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-key-bar {display: inline-block;width: 6px;height: 11px;border-radius: 2px 2px 1px 1px;background: rgba(var(--aw-hue, var(--ds-tone-accent)),.3);}
 .aw-view .aw-trend-plot {position: relative;}
 .aw-view .aw-trend {display: block;width: 100%;height: auto;overflow: visible;}
-.aw-view .aw-trend-grid line {stroke: rgba(var(--ds-ink-rgb),.07);stroke-width: 1;}
+.aw-view .aw-trend-grid line {stroke: var(--ds-border);stroke-width: 1;}
 .aw-view .aw-trend-grid text {fill: var(--ds-faint);font-family: var(--ds-font-numeric);font-size: 10px;}
 .aw-view .aw-trend-bars rect {fill: rgba(var(--aw-hue),.22);}
 .aw-view .aw-trend-area {fill: rgba(var(--aw-hue),.1);stroke: none;}
@@ -106,10 +106,10 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-trend-peak-label {fill: var(--ds-heading);font-family: var(--ds-font-numeric);font-size: 11px;font-weight: 600;}
 .aw-view .aw-trend-hit rect {fill: transparent;}
 .aw-view .aw-trend-hit :is(line,circle) {opacity: 0;pointer-events: none;}
-.aw-view .aw-trend-hit line {stroke: rgba(var(--ds-ink-rgb),.25);stroke-width: 1;}
+.aw-view .aw-trend-hit line {stroke: var(--ds-rule);stroke-width: 1;}
 .aw-view .aw-trend-hit circle {fill: var(--ds-paper);stroke: rgb(var(--aw-hue));stroke-width: 2;}
 .aw-view .aw-trend-hit:hover :is(line,circle) {opacity: 1;}
-.aw-view .aw-tip {position: absolute;top: 0;left: calc(var(--aw-x, 0) * 100%);transform: translate(-50%, -6px);display: none;flex-direction: column;gap: 2px;padding: 7px 10px;border-radius: 10px;background: var(--aw-g-panel);box-shadow: 0 0 0 1px var(--aw-g-edge), 0 10px 24px -10px rgba(var(--ds-ink-rgb),.35);font-size: 12px;color: var(--ds-text);white-space: nowrap;pointer-events: none;}
+.aw-view .aw-tip {position: absolute;top: 0;left: calc(var(--aw-x, 0) * 100%);transform: translate(calc(-100% * var(--aw-x, .5)), -6px);display: none;flex-direction: column;gap: 2px;padding: 7px 10px;border-radius: 10px;background: var(--aw-g-panel);box-shadow: 0 0 0 1px var(--aw-g-edge), 0 10px 24px -10px rgba(var(--ds-ink-rgb),.35);font-size: 12px;color: var(--ds-text);white-space: nowrap;pointer-events: none;}
 .aw-view .aw-tip.is-shown {display: flex;}
 .aw-view .aw-tip-date {font-family: var(--ds-font-numeric);font-size: 11px;color: var(--ds-muted);}
 .aw-view .aw-tip-row {display: inline-flex;align-items: center;gap: 6px;font-variant-numeric: tabular-nums;}

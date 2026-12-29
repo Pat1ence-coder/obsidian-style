@@ -26,11 +26,11 @@
     --ds-code-bg: rgba(34,28,18,.04);
     --ds-inset-bg: rgba(34,28,18,.045);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .048 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
-    --ds-glass-grain-opacity: 1;
+    --ds-glass-grain-opacity: .75;
     --divider-color: transparent;
   }
-  body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .5;}
-  body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1.35;}
+  body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .45;}
+  body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1;}
 
   body.theme-dark.aw-glass:not(.is-translucent):not(.is-popout-modal) {
     --ds-bg: #191816;
@@ -49,7 +49,7 @@
     --ds-inset-bg: rgba(255,248,235,.048);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 .96 0 0 0 0 .9 0 0 0 .032 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
   }
-  body.theme-dark.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #161512;--ds-canvas: #161512;--ds-glass-grain-opacity: 1.35;}
+  body.theme-dark.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #161512;--ds-canvas: #161512;--ds-glass-grain-opacity: 1;}
 
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .app-container {position: relative;isolation: isolate;background: var(--ds-bg);}
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .app-container::before {
@@ -67,7 +67,7 @@
 /* -------------------------------------------------------------------------- */
 /* 2. Native macOS translucent window (single-tint anti-ghosting glass)       */
 /* -------------------------------------------------------------------------- */
-body.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
+body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
   --aw-trans-shell: rgba(255,255,255,.05);
   --aw-trans-control: rgba(255,255,255,.22);
   --aw-trans-rim: rgba(255,255,255,.72);
@@ -79,41 +79,38 @@ body.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
   --divider-color: transparent;
   background: transparent !important;
 }
-body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(255,255,255,.02);}
-body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(255,255,255,.12);}
+body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
+body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
 
-body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
+body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
   --aw-trans-shell: rgba(20,20,20,.05);
   --aw-trans-control: rgba(255,255,255,.08);
   --aw-trans-rim: rgba(255,255,255,.14);
   --aw-trans-line: rgba(255,255,255,.07);
   --workspace-background-translucent: rgba(20,20,20,.005);
 }
-body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.02);}
-body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.12);}
+body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
+body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
 
 @media screen {
   #startup-snapshot ~ .app-container {opacity: 0;}
 
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) :is(.app-container,.workspace) {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :is(.app-container,.workspace) {
     background: transparent !important;
   }
   /* Paint the single thin tint once on top-level splits and ribbon only. */
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary),
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
-    :is(.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
     background: var(--aw-trans-shell) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .workspace-split.mod-root {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-split.mod-root {
     background: var(--aw-trans-shell) !important;
     contain: paint;
   }
   /* Clear every inner container so tints never stack into dense bands. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) :where(
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :where(
     .workspace-tab-header-container,
     .view-header,
-    .status-bar,
     .workspace-split:not(.mod-root):not(.mod-left-split):not(.mod-right-split),
     .workspace-tabs,
     .workspace-tab-container,
@@ -128,11 +125,14 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   ) {
     background: transparent !important;
   }
-  /* Stacked tabs overlap while scrolling and need an opaque backing. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .status-bar {
     background: var(--ds-paper) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
+  /* Stacked tabs overlap while scrolling and need an opaque backing. */
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
+    background: var(--ds-paper) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
     background: var(--ds-bg) !important;
   }
   body.is-translucent:has(.workspace-leaf.mod-active .workspace-leaf-content[data-type="webviewer"]) .workspace-split.mod-left-split {
@@ -154,24 +154,24 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.is-translucent:not(.is-popout-window) .workspace-ribbon {transition: none !important;}
 
   /* Controls on glass: translucent lens active tab and quiet rest buttons. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .workspace-tab-header.is-active {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-tab-header.is-active {
     background: var(--aw-trans-control) !important;
     box-shadow: inset 0 1px 0 var(--aw-trans-rim), inset 0 0 0 1px var(--aw-trans-edge) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.view-header,.nav-header,.workspace-tab-header-container,.workspace-sidedock-vault-profile)
     button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled) {
     background: transparent !important;
     box-shadow: none !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.view-header,.nav-header,.workspace-tab-header-container,.workspace-sidedock-vault-profile)
     button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled):hover {
     background: var(--ds-surface-hover) !important;
   }
 
   /* Floats on glass: opaque surface with top rim, zero backdrop-filter. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.menu,.suggestion-container,.popover,.hover-popover,.prompt,.notice,.select-dropdown,.modal) {
     background: var(--ds-paper) !important;
     border: 1px solid var(--aw-trans-edge) !important;
@@ -179,7 +179,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .modal-container .modal-bg {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .modal-container .modal-bg {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -188,7 +188,10 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   html:has(body:is(.is-popout-window,.is-popout-modal)) {
     height: 100% !important;
     min-height: 100% !important;
-    background-color: var(--ds-bg) !important;
+    background-color: #f5f6f8 !important;
+  }
+  html:has(body.theme-dark:is(.is-popout-window,.is-popout-modal)) {
+    background-color: #18191c !important;
   }
   body:is(.is-popout-window,.is-popout-modal) {
     height: 100% !important;
@@ -205,8 +208,8 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.aw-glass .app-container::before {display: none;}
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal),
   body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
-    --aw-trans-shell: var(--ds-bg);
-    --workspace-background-translucent: var(--ds-bg);
+    --aw-trans-shell: var(--ds-bg) !important;
+    --workspace-background-translucent: var(--ds-bg) !important;
     background: var(--ds-bg) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)

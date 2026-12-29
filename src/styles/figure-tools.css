@@ -3,9 +3,9 @@
 .callout[data-callout="figure"].aw-figure-editable {position:relative;}
 /* Live Preview outlines a hovered embed block; around a figure that frame doubles the image's
    own card edge, and the figure has its tool bar for hover. Other callouts keep the frame. */
-.markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]):hover {box-shadow:none;}
+.markdown-source-view.mod-cm6 .cm-embed-block:has(.callout[data-callout="figure"]):hover {box-shadow:none;}
 /* Sit cleanly inside the figure's top edge (centred by default, aligned with single-image left/right)
-   so it never invades headings above, gets clipped by CM6, or straddles the right edge of narrower figures. */
+   so it never invades headings above, gets clipped by CM6, or overlaps the bottom-corner grips. */
 .aw-figure-bar {
   position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
   border-radius:10px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
@@ -13,7 +13,7 @@
   box-shadow:inset 0 1px 0 var(--ds-glass-rim,transparent),0 6px 18px -6px rgba(0,0,0,.25);
   opacity:0;pointer-events:none;transition:opacity 140ms ease;
 }
-.callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:42px;transform:none;}
+.callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:8px;transform:none;}
 .callout[data-callout="figure"][data-callout-metadata="right"] > .aw-figure-bar {left:auto;right:8px;transform:none;}
 .aw-figure-editable:hover > .aw-figure-bar,.aw-figure-resizing > .aw-figure-bar {opacity:1;pointer-events:auto;}
 .aw-figure-bar-label {padding:0 4px 0 7px;font-size:11px;color:var(--ds-faint,var(--text-faint));}
@@ -35,24 +35,27 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
   border:2.5px solid var(--ds-accent,var(--interactive-accent));background:var(--ds-paper,var(--background-primary));
   box-shadow:0 0 0 3px rgba(255,255,255,.7),0 2px 6px rgba(0,0,0,.28);cursor:nwse-resize;opacity:0;transition:opacity 140ms ease,transform 140ms ease;
 }
+body.theme-dark .aw-figure-resize {box-shadow:0 0 0 2px rgba(0,0,0,.65),0 2px 6px rgba(0,0,0,.45);}
 .aw-figure-resize:hover {transform:scale(1.15);}
 .aw-figure-editable .image-embed:hover > :is(.aw-figure-resize,.aw-figure-grip),.aw-figure-resizing .aw-figure-resize {opacity:1;}
+.aw-figure-resizing .aw-figure-grip {opacity:0;pointer-events:none;}
 .aw-figure-resizing img {outline:1.5px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-editable .image-embed[data-aw-width]::after {
   content:attr(data-aw-width);position:absolute;right:30px;bottom:6px;padding:2px 7px;border-radius:6px;
   background:var(--ds-glass-strong,var(--background-primary));color:var(--ds-text,var(--text-normal));
   font:500 11px var(--ds-font-numeric,var(--font-monospace));box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none;white-space:nowrap;
 }
-/* Right-aligned single figures anchor their right edge, so the resize handle sits on the free bottom-left corner. */
+/* Right-aligned single figures anchor their right edge, so the resize handle sits on the free bottom-left corner and the move grip takes bottom-right. */
 .callout[data-callout="figure"][data-callout-metadata="right"] .aw-figure-resize {right:auto;left:8px;cursor:nesw-resize;}
 .callout[data-callout="figure"][data-callout-metadata="right"] .image-embed[data-aw-width]::after {right:auto;left:30px;}
-/* Move grip at the top-left of every image. */
+/* Move grip at the bottom-left of every image so it never collides with the top layout bar. */
 .aw-figure-grip {
-  position:absolute;left:8px;top:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:26px;height:26px;
+  position:absolute;left:8px;bottom:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:26px;height:26px;
   border-radius:8px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
   background:var(--ds-glass-strong,var(--background-primary));color:var(--ds-muted,var(--text-muted));
   box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:grab;opacity:0;transition:opacity 140ms ease;
 }
+.callout[data-callout="figure"][data-callout-metadata="right"] .aw-figure-grip {left:auto;right:8px;}
 .aw-figure-grip svg {width:14px;height:14px;}
 .aw-figure-grip:hover {color:var(--ds-accent,var(--interactive-accent));}
 .aw-figure-moving,.aw-figure-moving * {cursor:grabbing;}
@@ -68,7 +71,7 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
 .aw-figure-outline[hidden] {display:none;}
 .aw-figure-outline-label {
   position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:4px 10px;border-radius:999px;white-space:nowrap;
-  background:var(--ds-accent,var(--interactive-accent));color:#fff;font:600 12px var(--ds-font-ui,var(--font-interface));
+  background:var(--ds-accent,var(--interactive-accent));color:var(--ds-on-accent,#fff);font:600 12px var(--ds-font-ui,var(--font-interface));
   box-shadow:0 6px 16px -6px rgba(0,0,0,.4);
 }
 /* Single-image alignment: the other positions show only their label until the pointer comes
@@ -79,13 +82,13 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
 .aw-figure-slot-quiet[data-aw-slot="left"] .aw-figure-outline-label {left:16px;transform:none;}
 .aw-figure-slot-quiet[data-aw-slot="right"] .aw-figure-outline-label {left:auto;right:16px;transform:none;}
 .aw-figure-slot-quiet.is-target {border-color:var(--ds-accent,var(--interactive-accent));background:color-mix(in srgb, var(--ds-accent,var(--interactive-accent)) 10%, transparent);}
-.aw-figure-slot-quiet.is-target .aw-figure-outline-label {background:var(--ds-accent,var(--interactive-accent));color:#fff;}
+.aw-figure-slot-quiet.is-target .aw-figure-outline-label {background:var(--ds-accent,var(--interactive-accent));color:var(--ds-on-accent,#fff);}
 /* Resize snap guide: a solid outline at the snapped width. */
 .aw-figure-guide {border-style:solid;border-width:1.5px;background:transparent;}
 .aw-figure-ghost {
   position:fixed;z-index:1000;width:120px;height:auto;max-height:120px;object-fit:contain;pointer-events:none;
-  transform:translate(14px,14px) rotate(-2deg);border-radius:10px;opacity:.9;background:#fff;
-  box-shadow:0 0 0 1px rgba(0,0,0,.08),0 18px 36px -12px rgba(0,0,0,.45);
+  transform:translate(14px,14px) rotate(-2deg);border-radius:10px;opacity:.9;background:var(--ds-paper,var(--background-primary));
+  box-shadow:0 0 0 1px var(--ds-border,rgba(0,0,0,.12)),0 18px 36px -12px rgba(0,0,0,.45);
 }
 @media (prefers-reduced-motion:reduce) {
   .aw-figure-outline,.aw-figure-resize {transition:none;}

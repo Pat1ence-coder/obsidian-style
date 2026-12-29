@@ -1303,6 +1303,11 @@ class WorkbenchView extends ItemView{
     if(typeof Menu!=='function'){choose(Core.RANGES[(Core.RANGES.indexOf(settings.range)+1)%Core.RANGES.length]);return;}
     const menu=new Menu();
     for(const value of Core.RANGES)menu.addItem(item=>item.setTitle(`最近 ${value} 天`).setChecked(settings.range===value).onClick(()=>choose(value)));
+    if(event?.clientX===0&&event?.clientY===0&&typeof event.currentTarget?.getBoundingClientRect==='function'&&typeof menu.showAtPosition==='function'){
+      const r=event.currentTarget.getBoundingClientRect();
+      menu.showAtPosition({x:Math.round(r.left),y:Math.round(r.bottom+4)});
+      return;
+    }
     menu.showAtMouseEvent(event);
   }
   // A part that redraws itself on refresh() whenever the value read() returns changes.
@@ -2403,24 +2408,30 @@ class FigureTools extends Component {
     // Track the dragged edge 1:1: left-aligned grows right (+1x), right-aligned drags bottom-left (-1x),
     // and centred single or grid/mosaic cells grow symmetrically from centre (+2x).
     const scale=!group&&meta==='left'?1:!group&&meta==='right'?-1:2;
-    const start=img.getBoundingClientRect(),x=event.clientX,ratio=start.height/Math.max(1,start.width);
+    const start=img.getBoundingClientRect(),x=event.clientX;
+    const ratio=img.naturalWidth>0&&img.naturalHeight>0?img.naturalHeight/img.naturalWidth:start.height/Math.max(1,start.width);
     // Single images snap to fractions of the text column; grid images are capped by their cell.
     const column=group?null:(figure.querySelector(':scope > .callout-content')?.getBoundingClientRect().width||null);
-    let width=start.width,fraction=null;
-    // While dragging, the embed box follows the image so the dot stays on the image's corner
-    // (images that fill their cell or column otherwise leave the box at full width), and the
-    // screen cap on unsized images is lifted so a snap to 整列 really fills the column.
-    const preview=()=>{img.style.width='';img.style.maxWidth='';embed.style.width='';embed.style.maxWidth='';};
+    let width=start.width,fraction=null,moved=false;
+    // While dragging, the embed box follows the image so the dot stays on the image's corner,
+    // and screen caps (max-width / max-height / object-fit) are lifted only once the pointer
+    // actually moves so a plain click never causes an unsized image to jump in size.
+    const preview=()=>{img.style.width='';img.style.maxWidth='';img.style.maxHeight='';img.style.objectFit='';embed.style.width='';embed.style.maxWidth='';};
     figure.classList.add('aw-figure-resizing');embed.style.width='fit-content';
-    if(column){img.style.maxWidth='100%';embed.style.maxWidth='100%';}
     this.beginGesture(figure.ownerDocument,{
+      target:event.target,pointerId:event.pointerId,
       cleanup:()=>{figure.classList.remove('aw-figure-resizing');delete embed.dataset.awWidth;},
       revert:preview,
     });
     const guide=column?this.outline(figure,'aw-figure-guide',''):null;
     if(guide)guide.hidden=true;
     this.gesture.onMove=move=>{
-      if(Math.abs(move.clientX-x)>=3)this.lastResizeTap=null;
+      if(!moved&&Math.abs(move.clientX-x)<3)return;
+      if(!moved){
+        moved=true;this.lastResizeTap=null;
+        if(column){img.style.maxWidth='100%';embed.style.maxWidth='100%';}
+        img.style.maxHeight='none';img.style.objectFit='initial';
+      }
       const raw=Math.max(MIN_WIDTH,start.width+(move.clientX-x)*scale),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
       width=Math.min(snapped.width,column||Infinity);fraction=snapped.fraction;
       img.style.width=Math.round(width)+'px';
@@ -2436,6 +2447,7 @@ class FigureTools extends Component {
     // The preview stays until the note re-renders with the new width; if nothing is written
     // (no real change, or the write fails) the image goes back to how it was.
     this.gesture.onEnd=async()=>{
+      if(!moved){preview();return;}
       const shown=img.getBoundingClientRect().width||width;
       if(Math.abs(shown-start.width)<3){preview();return;}
       const final=Math.min(4096,Math.max(MIN_WIDTH,fraction?Math.round(shown):Math.round(shown/10)*10));
@@ -2448,7 +2460,7 @@ class FigureTools extends Component {
     // Slots are kept in figure coordinates, so scrolling during the drag doesn't shift them.
     const slots=embeds.map(e=>rectIn(e.getBoundingClientRect(),origin));
     let to=from;
-    this.beginGesture(figure.ownerDocument,{cleanup:this.lift(figure,embed)});
+    this.beginGesture(figure.ownerDocument,{target:event.target,pointerId:event.pointerId,cleanup:this.lift(figure,embed)});
     const slot=this.outline(figure,'aw-figure-slot','放到这里');slot.hidden=true;
     const ghost=this.ghost(embed,event);
     this.gesture.onMove=move=>{
@@ -2467,13 +2479,13 @@ class FigureTools extends Component {
     const current=figure.dataset.calloutMetadata||'center';
     // A full-width image has nowhere to move: say so instead of offering identical targets.
     if(area.width-box.width<24){
-      this.beginGesture(doc);
+      this.beginGesture(doc,{target:event.target,pointerId:event.pointerId});
       this.place(this.outline(figure,'aw-figure-slot','图片已占满整列，先拖动右下角缩小'),box);
       return;
     }
     const positions=[['left',area.left],['center',area.left+(area.width-box.width)/2],['right',area.left+area.width-box.width]];
     const slots=positions.map(([,left])=>({left,top:box.top,width:box.width,height:box.height}));
-    this.beginGesture(doc,{cleanup:this.lift(figure,embed)});
+    this.beginGesture(doc,{target:event.target,pointerId:event.pointerId,cleanup:this.lift(figure,embed)});
     const outlines=positions.map(([meta],i)=>{
       const o=this.outline(figure,'aw-figure-slot aw-figure-slot-quiet',{left:'左对齐',center:'居中',right:'右对齐'}[meta]);o.dataset.awSlot=meta;
       this.place(o,slots[i]);if(meta===current)o.hidden=true;return o;
@@ -2506,24 +2518,29 @@ class FigureTools extends Component {
   // One gesture at a time. However it ends, overlays are removed and cleanup() runs;
   // revert() also undoes live previews when the gesture is abandoned instead of completed:
   // Escape, a cancelled pointer (system gesture, touch scroll, pen out of range) or unload.
-  beginGesture(doc,{cleanup=null,revert=null}={}){
+  beginGesture(doc,{cleanup=null,revert=null,target=null,pointerId=null}={}){
     this.endGesture(true);
-    const gesture={doc,overlays:[],cleanup,revert,onMove:null,onEnd:null};
+    const win=doc.defaultView||null;
+    const gesture={doc,win,target,pointerId,overlays:[],cleanup,revert,onMove:null,onEnd:null};
     gesture.move=event=>gesture.onMove?.(event);
     gesture.up=()=>{const done=gesture.onEnd;this.endGesture(false);void done?.();};
     gesture.abort=()=>this.endGesture(true);
     // Escape is consumed here so the editor doesn't also act on it (Vim mode, popovers).
     gesture.key=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.endGesture(true);}};
+    if(pointerId!=null)try{target?.setPointerCapture?.(pointerId);}catch{}
     doc.addEventListener('pointermove',gesture.move);doc.addEventListener('pointerup',gesture.up);
     doc.addEventListener('pointercancel',gesture.abort);doc.addEventListener('keydown',gesture.key,true);
+    win?.addEventListener?.('blur',gesture.abort);
     this.gesture=gesture;
   }
   endGesture(cancelled=true){
     const g=this.gesture;
     if(!g)return;
     this.gesture=null;
+    if(g.pointerId!=null)try{g.target?.releasePointerCapture?.(g.pointerId);}catch{}
     g.doc.removeEventListener('pointermove',g.move);g.doc.removeEventListener('pointerup',g.up);
     g.doc.removeEventListener('pointercancel',g.abort);g.doc.removeEventListener('keydown',g.key,true);
+    g.win?.removeEventListener?.('blur',g.abort);
     for(const node of g.overlays)node.remove();
     g.cleanup?.();
     if(cancelled)g.revert?.();
@@ -2580,7 +2597,7 @@ class FigureTools extends Component {
     }catch(error){new Notice(error?.message||'修改插图失败。');return false;}
   }
   displaySettings(container){
-    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
+    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动底角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
       .addToggle(t=>t.setValue(this.enabled()).onChange(v=>{this.plugin.data.settings.figureTools=v;this.plugin.applyAppearanceEverywhere();this.plugin.changed();}));
   }
 }
@@ -2596,7 +2613,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=__awRequire("core.js");
 const Format=__awRequire("features/annotation-format.js");
 const Center=__awRequire("features/annotation-center.js");
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -2876,7 +2893,7 @@ function restoreMarginSizer(sizer){
   }
 }
 
-function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect){
+function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect,textBounds=null){
   const pin=noteEl.querySelector?.('.aw-annot-pin');
   if(!pin)return null;
   const pinRect=pin.getBoundingClientRect(),markRect=markEl.getBoundingClientRect(),textRect=textEl.getBoundingClientRect();
@@ -2884,15 +2901,21 @@ function makeMarginConnectorEl(doc,noteEl,textEl,markEl,side,lineStyle,sizerRect
     x:(side==='left'?textRect.right+7:textRect.left-7)-pinRect.left,
     y:textRect.top+textRect.height/2-pinRect.top,
   };
-  // When neighbouring body text sits between the target and the margin, route through the inter-line gap.
-  const inset=sizerRect?(side==='left'?markRect.left-sizerRect.left:sizerRect.right-markRect.right):0;
+  const colLeft=textBounds?textBounds.left:sizerRect?.left;
+  const colRight=textBounds?textBounds.right:sizerRect?.right;
+  // When neighbouring body text sits between the target and the margin, route down/up in the
+  // margin first and then horizontally through the inter-line gap so lines never cut across text.
+  const inset=Number.isFinite(colLeft)&&Number.isFinite(colRight)
+    ?(side==='left'?markRect.left-colLeft:colRight-markRect.right):0;
   const markMidY=markRect.top+markRect.height/2,textMidY=textRect.top+textRect.height/2;
   const attach=inset>14?(textMidY<markMidY-6?'top':'bottom'):'side';
   const to=attach==='side'
     ?{x:(side==='left'?markRect.left-4:markRect.right+4)-pinRect.left,y:markMidY-pinRect.top}
     :{x:(side==='left'?markRect.left+Math.min(18,markRect.width*0.28):markRect.right-Math.min(18,markRect.width*0.28))-pinRect.left,
       y:(attach==='bottom'?markRect.bottom+2:markRect.top-2)-pinRect.top};
-  const geom=buildMarginConnector(side,lineStyle,from,to,attach);
+  const gutterX=Number.isFinite(colLeft)&&Number.isFinite(colRight)
+    ?(side==='left'?colLeft-8:colRight+8)-pinRect.left:null;
+  const geom=buildMarginConnector(side,lineStyle,from,to,attach,gutterX);
   const svg=doc.createElementNS(SVG,'svg');
   svg.setAttribute('class','aw-annot-margin-connector'+(geom.dashed?' is-dashed':''));
   svg.setAttribute('width','1');svg.setAttribute('height','1');
@@ -3073,32 +3096,45 @@ class Annotations extends Component{
     };
     if(!avail.left&&!avail.right){scheduleClamp(sizer);return;}
 
-    const counts={left:0,right:0},buckets={left:[],right:[]};
-    let placedAny=false;
+    // Pass 1: choose eligible notes (skipping callouts/tables that clip overflow) and enter margin
+    // mode together so every collapsed .aw-annot-room spacer settles before measuring final Y.
+    const counts={left:0,right:0},selected=[];
     for(let i=0;i<notes.length;i++){
       const noteEl=notes[i],markEl=noteEl.closest?.('.aw-annot-target'),textEl=noteEl.querySelector?.('.aw-annot-pin .aw-annot-text');
-      if(!markEl||!textEl)continue;
+      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper'))continue;
       const meta=this.noteMeta.get(noteEl);
       const dir=meta?.spec?.dir||(noteEl.className.match(/aw-annot-(nw|n|ne|sw|s|se)\b/)||[])[1]||'se';
       const lineStyle=meta?.spec?.line||(noteEl.className.match(/aw-annot-(double|dashed|solid|wavy|spiral)\b/)||[])[1]||'double';
       const targetRect=markEl.getBoundingClientRect();
       const side=chooseMarginSide(dir,mode,avail,counts,targetRect,sizerRect);
       if(!side)continue;
-      counts[side]++;placedAny=true;
+      counts[side]++;
       noteEl.classList.add('aw-annot-in-margin','aw-annot-margin-'+side);
       textEl.style.width=`${marginW}px`;
       textEl.style.left='0px';textEl.style.top='0px';
       textEl.style.transform='none';textEl.style.visibility='hidden';
-      const height=Math.max(20,Math.ceil(textEl.getBoundingClientRect().height||textEl.scrollHeight||22));
-      const x=side==='left'?-marginW-MARGIN_CONNECTOR_GAP:sizerRect.width+MARGIN_CONNECTOR_GAP;
-      const targetY=targetRect.top-sizerRect.top+targetRect.height/2;
-      buckets[side].push({id:i,noteEl,markEl,textEl,side,lineStyle,x,height,desiredY:targetY-height/2});
+      selected.push({id:i,noteEl,markEl,textEl,side,lineStyle});
     }
-    if(!placedAny){scheduleClamp(sizer);return;}
+    if(!selected.length){scheduleClamp(sizer);return;}
 
     sizer.classList.add('aw-annot-margin-sizer');
+    // Pass 2: measure true post-collapse target & text boxes, distribute without overlap, then draw connectors.
+    const postSizerRect=sizer.getBoundingClientRect();
+    const cs=doc?.defaultView?.getComputedStyle?.(sizer);
+    const textBounds={
+      left:postSizerRect.left+(parseFloat(cs?.paddingLeft)||0),
+      right:postSizerRect.right-(parseFloat(cs?.paddingRight)||0),
+    };
+    const buckets={left:[],right:[]};
+    for(const c of selected){
+      const targetRect=c.markEl.getBoundingClientRect();
+      const height=Math.max(20,Math.ceil(c.textEl.getBoundingClientRect().height||c.textEl.scrollHeight||22));
+      const x=c.side==='left'?-marginW-MARGIN_CONNECTOR_GAP:postSizerRect.width+MARGIN_CONNECTOR_GAP;
+      const targetY=targetRect.top-postSizerRect.top+targetRect.height/2;
+      buckets[c.side].push({...c,x,height,desiredY:targetY-height/2});
+    }
     content?.classList?.toggle?.('aw-has-right-margin-annot',buckets.right.length>0);
-    const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(sizerRect.height));
+    const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(postSizerRect.height));
     for(const side of ['left','right']){
       if(!buckets[side].length)continue;
       const positioned=distributeMarginNotes(buckets[side],docHeight,MARGIN_GAP);
@@ -3106,7 +3142,7 @@ class Annotations extends Component{
         const pin=p.noteEl.querySelector?.('.aw-annot-pin');
         if(!pin)continue;
         const pinRect=pin.getBoundingClientRect();
-        const pinX=pinRect.left-sizerRect.left,pinY=pinRect.top-sizerRect.top;
+        const pinX=pinRect.left-postSizerRect.left,pinY=pinRect.top-postSizerRect.top;
         p.textEl.style.left=`${Math.round(p.x-pinX)}px`;
         p.textEl.style.top=`${Math.round(p.y-pinY)}px`;
         p.textEl.style.visibility='visible';
@@ -3124,7 +3160,7 @@ class Annotations extends Component{
       }
       for(const p of positioned){
         const pin=p.noteEl.querySelector?.('.aw-annot-pin');
-        const svg=makeMarginConnectorEl(doc,p.noteEl,p.textEl,p.markEl,side,p.lineStyle,sizerRect);
+        const svg=makeMarginConnectorEl(doc,p.noteEl,p.textEl,p.markEl,side,p.lineStyle,postSizerRect,textBounds);
         if(pin&&svg)pin.appendChild(svg);
       }
     }
@@ -3252,7 +3288,7 @@ class Annotations extends Component{
     const noteEl=markEl?.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
     const info=meta?.ctx?.getSectionInfo?.(meta.el);
     if(meta&&info){
-      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&a.target===meta.target&&sameSpec(a,meta.spec));
+      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&sameSpec(a,meta.spec));
       if(inSec[meta.ordinal])return inSec[meta.ordinal];
       if(inSec.length===1)return inSec[0];
     }
@@ -3265,7 +3301,7 @@ class Annotations extends Component{
     el.classList.add('aw-annot-jump-flash');
     el.ownerDocument?.defaultView?.setTimeout?.(()=>el.classList.remove('aw-annot-jump-flash'),FLASH_MS);
   }
-  async openLeafForPath(filePath){
+  async openLeafForPath(filePath,line=null){
     const leaves=this.app?.workspace?.getLeavesOfType?.('markdown')||[];
     if(!filePath)return this.activeMarkdownLeaf()||leaves[0]||null;
     let leaf=leaves.find(l=>l.view?.file?.path===filePath);
@@ -3273,13 +3309,15 @@ class Annotations extends Component{
       const file=this.app?.vault?.getAbstractFileByPath?.(filePath);
       if(!file)return null;
       leaf=this.app.workspace.getLeaf('tab');
-      await leaf.openFile(file,{active:true});
+      const state={active:true};
+      if(Number.isInteger(line))state.eState={line};
+      await leaf.openFile(file,state);
     }
     return leaf;
   }
   async jumpToAnnotation(filePath,item){
     if(!item)return false;
-    const leaf=await this.openLeafForPath(filePath);
+    const leaf=await this.openLeafForPath(filePath,item.lineIndex);
     const view=leaf?.view;
     if(!leaf||!view)return false;
     this.app?.workspace?.setActiveLeaf?.(leaf,{focus:true});
@@ -3291,11 +3329,19 @@ class Annotations extends Component{
       view.editor.focus?.();
     }else{
       const marks=[...(view.contentEl?.querySelectorAll?.('.markdown-reading-view .aw-annot-target')||[])];
-      const hit=marks.find(m=>{
+      const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
         const info=meta?.ctx?.getSectionInfo?.(meta.el);
-        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&meta.target===item.target&&sameSpec(meta.spec,item);
+        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&sameSpec(meta.spec,item);
       });
+      let hit=matching[0]||null;
+      if(matching.length>1){
+        const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
+        const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
+        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&sameSpec(a,item)):[];
+        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
+        if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
+      }
       if(hit&&typeof hit.scrollIntoView==='function'){
         hit.scrollIntoView({block:'center'});
         this.pulseTarget(hit);
@@ -3344,16 +3390,18 @@ class Annotations extends Component{
   async rewriteNoteItem(filePath,item,replacement){
     const leaf=(this.app?.workspace?.getLeavesOfType?.('markdown')||[]).find(l=>l.view?.file?.path===filePath);
     if(leaf?.view?.getMode?.()==='source'&&leaf.view.editor){
-      const ed=leaf.view.editor,raw=ed.getValue();
-      const updated=replaceNoteAnnotation(raw,item,replacement);
-      const fromPos=ed.offsetToPos?ed.offsetToPos(item.docFrom+(item.from-item.markFrom)):{line:item.lineIndex,ch:item.from};
-      const toPos=ed.offsetToPos?ed.offsetToPos(item.docTo):{line:item.lineIndex,ch:item.to};
-      if(typeof ed.replaceRange==='function'&&updated!==raw){
-        ed.replaceRange(replacement,fromPos,toPos);
-      }
-      if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
-      this.scheduleCenterSync(true);
-      return true;
+      try{
+        const ed=leaf.view.editor,raw=ed.getValue();
+        const match=findNoteAnnotationMatch(raw,item);
+        const fromPos=ed.offsetToPos?ed.offsetToPos(match.braceStart):{line:match.hit.lineIndex,ch:match.hit.from};
+        const toPos=ed.offsetToPos?ed.offsetToPos(match.docTo):{line:match.hit.lineIndex,ch:match.hit.to};
+        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==replacement){
+          ed.replaceRange(replacement,fromPos,toPos);
+        }
+        if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
+        this.scheduleCenterSync(true);
+        return true;
+      }catch(error){new Notice(error?.message||'修改标注失败。');return false;}
     }
     const file=filePath?this.app?.vault?.getAbstractFileByPath?.(filePath):null;
     if(!file){new Notice('找不到这条标注所在的笔记。');return false;}
@@ -3482,16 +3530,7 @@ class Annotations extends Component{
     const raw=view.getMode?.()==='source'&&view.editor?view.editor.getValue():await this.app.vault.cachedRead(file);
     const title=file.basename||file.name?.replace(/\.md$/i,'')||'当前笔记';
     const items=collectNoteAnnotations(raw);
-    const jump=item=>{
-      if(view.getMode?.()==='source'&&view.editor){
-        const pos={line:item.lineIndex,ch:item.markFrom},end={line:item.lineIndex,ch:item.to};
-        view.editor.setCursor(pos);
-        view.editor.scrollIntoView?.({from:pos,to:end},true);
-        view.editor.focus?.();
-      }else{
-        view.currentMode?.applyScroll?.(item.lineIndex);
-      }
-    };
+    const jump=item=>void this.jumpToAnnotation(file.path,item);
     const copy=async()=>{
       const md=formatAnnotationSummary(title,items);
       const clip=this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
@@ -3525,6 +3564,7 @@ class Annotations extends Component{
   }
   add(editor){
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
+    if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')){new Notice('请选择一段不含 == 的文字。');return;}
@@ -3755,8 +3795,32 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
   }
   return out;
 }
-// Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
-function replaceNoteAnnotation(markdown,ref,replacement){
+// Strip inline Markdown formatting so Reading View's mark.textContent matches source targets.
+function plainTarget(raw){
+  const codes=[];
+  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'')
+    .replace(/(`+)([^`]+?)\1/g,(_m,_ticks,code)=>`\u0000${codes.push(code)-1}\u0000`);
+  text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
+    const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
+    return bar>=0?clean.slice(bar+1):clean;
+  });
+  for(let prev='';prev!==text;){
+    prev=text;
+    text=text.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()]*\))*\)/g,'$1');
+  }
+  return text
+    .replace(/\*\*\*([^*]+)\*\*\*/g,'$1')
+    .replace(/\*\*([^*]+)\*\*/g,'$1')
+    .replace(/(^|[^*])\*([^*]+)\*(?!\*)/g,'$1$2')
+    .replace(/__([^_]+)__/g,'$1')
+    .replace(/(^|[^\w])_([^_]+)_(?![\w])/g,'$1$2')
+    .replace(/~~([^~]+)~~/g,'$1')
+    .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
+}
+const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;
+
+// Locate one annotation inside a full Markdown document by matching its recorded target/spec.
+function findNoteAnnotationMatch(markdown,ref){
   const source=String(markdown||'');
   const hits=collectNoteAnnotations(source);
   const same=a=>a.target===ref.target&&sameSpec(a,ref);
@@ -3768,13 +3832,19 @@ function replaceNoteAnnotation(markdown,ref,replacement){
   }
   if(!hit)throw Error('标注内容已变化，请刷新后重试。');
   const braceStart=hit.docFrom+(hit.from-hit.markFrom);
-  return source.slice(0,braceStart)+replacement+source.slice(hit.docTo);
+  return {hit,braceStart,docTo:hit.docTo};
+}
+// Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
+function replaceNoteAnnotation(markdown,ref,replacement){
+  const source=String(markdown||'');
+  const {braceStart,docTo}=findNoteAnnotationMatch(source,ref);
+  return source.slice(0,braceStart)+replacement+source.slice(docTo);
 }
 // Rewrite or remove one annotation inside a Markdown section after verifying target and spec match.
 function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement){
   const eol=sectionText.includes('\r\n')?'\r\n':'\n',lines=sectionText.split(eol);
   const hits=collectNoteAnnotations(lines.join('\n'),{allowFrontMatter:false})
-    .filter(a=>a.target===target&&sameSpec(a,oldSpec));
+    .filter(a=>matchesTarget(a.target,target)&&sameSpec(a,oldSpec));
   const hit=hits[ordinal]??(hits.length===1?hits[0]:null);
   if(!hit)throw Error('笔记内容已变化，请稍后重试。');
   const line=lines[hit.lineIndex];
@@ -3876,27 +3946,47 @@ function arrowHeadAt(to,ux,uy){
   return `M${fmtPt(a)} Q${fmtPt(m1)} ${fmtPt(to)} Q${fmtPt(m2)} ${fmtPt(b)}`;
 }
 // Long SVG connector from margin note (from) to target (to), supporting all 5 line styles.
-// attach: 'side' (edge-flush target) | 'top' | 'bottom' (inset target, routed through inter-line gap).
-function buildMarginConnector(side,lineStyle,from,to,attach='side'){
+// attach: 'side' (edge-flush target) | 'top' | 'bottom' (inset target, routed in the margin to
+// the inter-line gap first, then horizontally through whitespace so connectors never slash body text).
+function buildMarginConnector(side,lineStyle,from,to,attach='side',gutterX=null){
   const dx=to.x-from.x,dy=to.y-from.y,len=Math.max(1,Math.hypot(dx,dy));
   const sign=side==='left'?1:-1;
-  let c1,c2;
+  let evalAt,baseSvg,totalLen=len,maxWaveAmp=3.8;
   if(attach==='bottom'||attach==='top'){
-    const ch=attach==='bottom'?15:-15;
-    c1={x:from.x+dx*0.36,y:from.y+(to.y+ch-from.y)*0.35};
-    c2={x:to.x-sign*14,y:to.y+ch};
+    const gapY=to.y+(attach==='bottom'?8:-8);
+    const minX=Math.min(from.x,to.x),maxX=Math.max(from.x,to.x);
+    const rawGutter=Number.isFinite(gutterX)?gutterX:from.x+sign*Math.min(26,Math.abs(dx)*0.25);
+    const gx=Math.max(minX,Math.min(maxX,rawGutter));
+    const elbow={x:gx,y:gapY};
+    const marginDx=gx-from.x,colDx=to.x-gx;
+    const a1={x:from.x+marginDx*0.5,y:from.y};
+    const a2={x:gx-sign*Math.min(18,Math.abs(marginDx)*0.6),y:gapY};
+    const b1={x:gx+colDx*0.45,y:gapY};
+    const b2={x:to.x-sign*Math.min(12,Math.abs(colDx)*0.3),y:gapY};
+    const len1=Math.max(1,Math.hypot(gx-from.x,gapY-from.y));
+    const len2=Math.max(1,Math.hypot(to.x-gx,to.y-gapY));
+    totalLen=len1+len2;
+    const split=len1/totalLen;
+    evalAt=t=>{
+      if(t<=split)return cubicAt(from,a1,a2,elbow,split>0?t/split:0);
+      return cubicAt(elbow,b1,b2,to,split<1?(t-split)/(1-split):1);
+    };
+    baseSvg=`M${fmtPt(from)} C${fmtPt(a1)} ${fmtPt(a2)} ${fmtPt(elbow)} C${fmtPt(b1)} ${fmtPt(b2)} ${fmtPt(to)}`;
+    maxWaveAmp=2.4;
   }else{
     const bend=Math.max(-22,Math.min(22,(dy>=0?1:-1)*Math.min(10,Math.abs(dy)*0.12+6)));
-    c1={x:from.x+dx*0.36,y:from.y+bend};
-    c2={x:from.x+dx*0.72,y:to.y-bend*0.6};
+    const c1={x:from.x+dx*0.36,y:from.y+bend};
+    const c2={x:from.x+dx*0.72,y:to.y-bend*0.6};
+    evalAt=t=>cubicAt(from,c1,c2,to,t);
+    baseSvg=`M${fmtPt(from)} C${fmtPt(c1)} ${fmtPt(c2)} ${fmtPt(to)}`;
   }
-  const endT=cubicAt(from,c1,c2,to,0.98);
+  const endT=evalAt(0.985);
   const head=arrowHeadAt(to,endT.tx,endT.ty);
   const offsetCurve=off=>{
-    if(!off)return `M${fmtPt(from)} C${fmtPt(c1)} ${fmtPt(c2)} ${fmtPt(to)}`;
-    const pts=[];
-    for(let i=0;i<=18;i++){
-      const p=cubicAt(from,c1,c2,to,i/18);
+    if(!off)return baseSvg;
+    const steps=attach==='side'?18:28,pts=[];
+    for(let i=0;i<=steps;i++){
+      const p=evalAt(i/steps);
       pts.push({x:p.x-p.ty*off,y:p.y+p.tx*off});
     }
     return smoothPolyline(pts);
@@ -3905,19 +3995,20 @@ function buildMarginConnector(side,lineStyle,from,to,attach='side'){
   if(lineStyle==='dashed')return {lines:[offsetCurve(0)],head,dashed:true};
   if(lineStyle==='solid')return {lines:[offsetCurve(0)],head,dashed:false};
   if(lineStyle==='wavy'){
-    const waves=Math.max(2,Math.round(len/28)),samples=waves*8,pts=[];
+    const waves=Math.max(2,Math.round(totalLen/28)),samples=waves*8,pts=[];
     for(let i=0;i<=samples;i++){
-      const t=i/samples,p=cubicAt(from,c1,c2,to,t),env=Math.sin(t*Math.PI);
-      const across=Math.sin(t*waves*Math.PI*2)*3.8*env;
+      const t=i/samples,p=evalAt(t),env=Math.sin(t*Math.PI);
+      const across=Math.sin(t*waves*Math.PI*2)*maxWaveAmp*env;
       pts.push({x:p.x-p.ty*across,y:p.y+p.tx*across});
     }
     return {lines:[smoothPolyline(pts)],head,dashed:false};
   }
   if(lineStyle==='spiral'){
-    const turns=Math.min(2.4,Math.max(1.2,len/125)),amp=Math.min(11,Math.max(5.5,len*0.036));
-    const alongR=Math.min(len*0.085,(len/turns)*0.3),samples=Math.max(40,Math.ceil(turns*22)),pts=[];
+    const turns=Math.min(2.4,Math.max(1.2,totalLen/125));
+    const amp=Math.min(attach==='side'?11:5.5,Math.max(attach==='side'?5.5:3.2,totalLen*0.032));
+    const alongR=Math.min(totalLen*0.08,(totalLen/turns)*0.28),samples=Math.max(40,Math.ceil(turns*22)),pts=[];
     for(let i=0;i<=samples;i++){
-      const t=i/samples,p=cubicAt(from,c1,c2,to,t),ang=t*turns*Math.PI*2,rad=Math.sin(t*Math.PI)*(0.4+t*0.6);
+      const t=i/samples,p=evalAt(t),ang=t*turns*Math.PI*2,rad=Math.sin(t*Math.PI)*(0.4+t*0.6);
       const along=Math.sin(ang)*alongR*rad,across=Math.cos(ang)*amp*rad;
       pts.push({x:p.x+p.tx*along-p.ty*across,y:p.y+p.ty*along+p.tx*across});
     }
@@ -3935,7 +4026,7 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,collectNoteAnnotations,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
 
 },
 "features/annotation-center.js":(module,exports,__awRequire)=>{
@@ -4379,9 +4470,9 @@ class ScrollRuler extends Component{
     const entry={
       owner,el,ticksBox,ticks:[],hmarksBox,hmarks:[],heads,marks:[],panel,panelItems:[],resume,knob,label,
       frame:0,glideFrame:0,memoryTimer:0,pendingMemory:null,win,
-      hoverY:null,dragging:false,endDrag:null,
+      hoverY:null,panelHover:false,dragging:false,endDrag:null,
       sectionSig:'',knownStarts:new Map(),
-      filePath:undefined,savedMemory:null,resumeFraction:null
+      filePath:undefined,savedMemory:null,resumeFraction:null,hasScrolledAway:false
     };
     this.entries.set(view,entry);
     resume.addEventListener('pointerdown',event=>{
@@ -4390,6 +4481,8 @@ class ScrollRuler extends Component{
       this.jumpTo(view,entry.resumeFraction,true);
     });
     panel.addEventListener('pointerdown',event=>event.stopPropagation());
+    panel.addEventListener('pointerenter',()=>{entry.panelHover=true;});
+    panel.addEventListener('pointerleave',()=>{entry.panelHover=false;});
     // scroll does not bubble; capture it from whichever scroller the current mode uses.
     owner.registerDomEvent(host,'scroll',()=>this.schedule(view),{capture:true});
     owner.registerDomEvent(host,'wheel',event=>{if(!inside(el,event.target))this.stopGlide(entry);},{passive:true});
@@ -4434,6 +4527,11 @@ class ScrollRuler extends Component{
     const raw=nextPath&&this.plugin.data?.reading?.[nextPath];
     entry.savedMemory=raw?{...raw}:null;
     entry.resumeFraction=null;
+    entry.hasScrolledAway=false;
+  }
+  cancelMemory(entry){
+    if(entry?.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
+    if(entry)entry.pendingMemory=null;
   }
   queueMemory(entry,sample){
     if(!entry.filePath||!this.memoryEnabled()||typeof this.plugin.saveReading!=='function')return;
@@ -4498,7 +4596,9 @@ class ScrollRuler extends Component{
       entry.resume.hidden=false;
       entry.resume.style.top=`${(resume*100).toFixed(2)}%`;
     }else entry.resume.hidden=true;
-    if(entry.savedMemory===null||Math.abs(progress-(resume??-1))>0.01)
+    if(progress>0.03&&progress<0.98)entry.hasScrolledAway=true;
+    const atTopWithSaved=entry.savedMemory!==null&&!entry.hasScrolledAway&&progress<=0.03;
+    if(!entry.glideFrame&&!atTopWithSaved&&(entry.savedMemory===null||Math.abs(progress-(resume??-1))>0.01))
       this.queueMemory(entry,makeMemory(progress,headings,fractions,current));
   }
   // Headings up to the configured max level with their cleaned display text and 0-based source lines.
@@ -4624,7 +4724,7 @@ class ScrollRuler extends Component{
         item.style.setProperty('--aw-head-indent',String(h.level-minLevel));
         item.dataset.line=String(h.line);item.dataset.fraction=String(fractions[i]);
         item.title=h.text;item.textContent=h.text;
-        if(i===current&&!wasCurrent)item.scrollIntoView?.({block:'nearest'});
+        if(i===current&&!wasCurrent&&!entry.glideFrame&&!entry.panelHover)item.scrollIntoView?.({block:'nearest'});
       });
       for(const extra of entry.panelItems.splice(headings.length))extra.remove();
     }else for(const extra of entry.panelItems.splice(0))extra.remove();
@@ -4649,6 +4749,7 @@ class ScrollRuler extends Component{
     const s=this.scroller(view),entry=this.entries.get(view);
     if(!s||!Number.isFinite(fraction))return;
     this.stopGlide(entry);
+    this.cancelMemory(entry);
     const target=topFor(fraction,s.scrollHeight,s.clientHeight);
     if(!smooth||!entry||typeof entry.win?.requestAnimationFrame!=='function'||reducedMotion(entry.win)||Math.abs(target-s.scrollTop)<=2){
       s.scrollTop=target;return;
@@ -4660,7 +4761,7 @@ class ScrollRuler extends Component{
       const latestTarget=topFor(fraction,s.scrollHeight,s.clientHeight);
       s.scrollTop=t>=1?latestTarget:Math.round(start+(latestTarget-start)*eased);
       if(t<1)entry.glideFrame=entry.win.requestAnimationFrame(step);
-      else entry.glideFrame=0;
+      else{entry.glideFrame=0;this.schedule(view);}
     };
     entry.glideFrame=entry.win.requestAnimationFrame(step);
   }
@@ -4670,6 +4771,8 @@ class ScrollRuler extends Component{
     event.preventDefault();
     entry.endDrag?.();
     this.stopGlide(entry);
+    const pid=event.pointerId;
+    if(pid!=null)try{entry.el.setPointerCapture?.(pid);}catch{}
     const doc=entry.el.ownerDocument,jump=e=>{
       const rect=entry.el.getBoundingClientRect();
       if(!(rect.height>0))return;
@@ -4680,6 +4783,7 @@ class ScrollRuler extends Component{
     };
     entry.dragging=true;entry.el.classList.add('is-dragging');jump(event);
     const up=()=>{
+      if(pid!=null)try{entry.el.releasePointerCapture?.(pid);}catch{}
       doc.removeEventListener?.('pointermove',jump);
       doc.removeEventListener?.('pointerup',up);
       doc.removeEventListener?.('pointercancel',up);
@@ -4951,12 +5055,15 @@ class Library extends Component{
     if(this.views().some(v=>v.filter.shape!=='all'))this.changed();
   }
   setPalette(path,info){
-    if(!info||(!info.colors?.length&&!info.palette?.length))return;
+    if(!info)return;
+    const colors=Array.isArray(info.colors)?info.colors:[];
+    const palette=Array.isArray(info.palette)?info.palette:[];
+    const clean={colors,palette};
     const prev=this.palettes.get(path);
-    if(prev&&prev.palette.join()===info.palette.join()&&prev.colors.join()===info.colors.join())return;
-    this.palettes.set(path,info);
+    if(prev&&prev.palette.join()===palette.join()&&prev.colors.join()===colors.join())return;
+    this.palettes.set(path,clean);
     const item=this.cache?.find(i=>i.path===path);
-    if(item){item.colors=info.colors;item.palette=info.palette;}
+    if(item){item.colors=colors;item.palette=palette;}
     if(this.views().some(v=>v.filter.color!=='all'))this.changed();
   }
   // Load pictures whose sizes or colours are still unknown when filtering by shape or colour, four at a time.
@@ -4973,12 +5080,13 @@ class Library extends Component{
       if(!file){this.probing.delete(path);continue;}
       this.active++;
       const img=new win.Image();
+      img.crossOrigin='anonymous';
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
-          if(pal)this.setPalette(path,pal);
+          this.setPalette(path,pal||{colors:[],palette:[]});
         }else this.failed.add(path);
         this.probe([],doc,{needColor});
       };
@@ -4988,11 +5096,13 @@ class Library extends Component{
   setRating(path,n){L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();}
   setTags(path,tags){L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();}
   editableMarkdownLeaf(){
-    const ok=leaf=>Boolean(leaf?.view&&MarkdownView&&leaf.view instanceof MarkdownView&&leaf.view.getMode?.()!=='preview');
+    const leaves=this.app.workspace.getLeavesOfType?.('markdown');
+    const alive=leaf=>!Array.isArray(leaves)||leaves.includes(leaf);
+    const ok=leaf=>Boolean(leaf?.view&&MarkdownView&&leaf.view instanceof MarkdownView&&leaf.view.getMode?.()!=='preview'&&alive(leaf));
     if(ok(this.lastMarkdownLeaf))return this.lastMarkdownLeaf;
     const recent=this.app.workspace.getMostRecentLeaf?.();
     if(ok(recent))return recent;
-    return this.app.workspace.getLeavesOfType?.('markdown')?.find(ok)??null;
+    return leaves?.find(ok)??null;
   }
   async ingest(files,{folder='',doc=null}={}){
     const valid=extractImageFiles(files);
@@ -5042,6 +5152,7 @@ class LibraryView extends ItemView{
   constructor(leaf,library){
     super(leaf);this.library=library;this.plugin=library.plugin;
     this.filter=cleanFilter(null);this.shuffleSeed=0;this.internalDrag=false;
+    this.typingTimer=0;this.relayoutTimer=0;
     this.expanded=new Set();this.list=[];this.listKey='';this.shown=0;this.cards=new Map();this.cols=[];
   }
   getViewType(){return VIEW;}
@@ -5050,8 +5161,16 @@ class LibraryView extends ItemView{
   // The filter is kept with the pane, so it survives a restart.
   getState(){return {...super.getState?.(),filter:this.filter};}
   async setState(state,result){
-    if(state?.filter){this.filter=cleanFilter(state.filter);this.syncControls();this.refresh(true);}
+    if(state?.filter){
+      this.filter=cleanFilter(state.filter);
+      if(this.filter.scope.kind==='folder'&&this.filter.scope.value)this.expandAncestors(this.filter.scope.value);
+      this.syncControls();this.refresh(true);
+    }
     await super.setState?.(state,result);
+  }
+  expandAncestors(folderPath){
+    const parts=String(folderPath||'').split('/').filter(Boolean);
+    for(let i=1;i<parts.length;i++)this.expanded.add(parts.slice(0,i).join('/'));
   }
   async onOpen(){
     const root=this.contentEl,doc=root.ownerDocument;root.empty();root.addClass('aw-lib');root.tabIndex=-1;
@@ -5072,14 +5191,13 @@ class LibraryView extends ItemView{
     this.roamBtn=tools.createEl('button',{cls:'aw-lib-tool',attr:{type:'button','aria-label':'随机漫游',title:'随机漫游'}});
     setIcon(this.roamBtn.createSpan({cls:'aw-lib-tool-icon'}),'shuffle');this.roamBtn.createSpan({text:'漫游'});
     this.registerDomEvent(this.roamBtn,'click',()=>{
-      this.shuffleSeed=((Date.now()^(this.shuffleSeed*1664525+1013904223))>>>0)||1;
+      this.shuffleSeed=this.shuffleSeed>0?0:(((Date.now()^0x9e3779b9)>>>0)||1);
       this.syncControls();this.refresh(true);
     });
 
     const search=head.createDiv({cls:'aw-lib-search'});setIcon(search.createSpan({cls:'aw-lib-search-icon'}),'search');
     this.searchEl=search.createEl('input',{attr:{type:'search',placeholder:'搜索素材','aria-label':'搜索素材'}});
-    let typing=0;
-    this.registerDomEvent(this.searchEl,'input',()=>{window.clearTimeout(typing);typing=window.setTimeout(()=>{this.filter.text=this.searchEl.value;this.refresh();},150);});
+    this.registerDomEvent(this.searchEl,'input',()=>{window.clearTimeout(this.typingTimer);this.typingTimer=window.setTimeout(()=>{this.typingTimer=0;this.filter.text=this.searchEl.value;this.refresh();},150);});
     const bar=head.createDiv({cls:'aw-lib-filters'});
     // Narrow panes have no side list: the scope is a dropdown instead.
     this.scopeEl=bar.createEl('select',{cls:'dropdown aw-lib-pill aw-lib-scope',attr:{'aria-label':'范围'}});
@@ -5153,7 +5271,11 @@ class LibraryView extends ItemView{
     this.syncControls();
     this.refresh(true);
   }
-  async onClose(){this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.contentEl.empty();}
+  async onClose(){
+    window.clearTimeout(this.typingTimer);this.typingTimer=0;
+    window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
+    this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();
+  }
   saveState(){this.app.workspace.requestSaveLayout?.();}
   ingestHere(files){
     const folder=this.filter.scope.kind==='folder'?this.filter.scope.value:'';
@@ -5171,7 +5293,11 @@ class LibraryView extends ItemView{
     }
     if(this.searchEl&&this.searchEl.value!==this.filter.text)this.searchEl.value=this.filter.text;
   }
-  setScope(kind,value=''){this.filter.scope={kind,value};this.saveState();this.refresh();}
+  setScope(kind,value=''){
+    this.filter.scope={kind,value};
+    if(kind==='folder'&&value)this.expandAncestors(value);
+    this.saveState();this.refresh();
+  }
   // Links are resolved again after every save while typing. A hidden pane (another sidebar tab,
   // a collapsed sidebar) skips that work and catches up when it is shown.
   refreshWhenShown(){
@@ -5222,7 +5348,7 @@ class LibraryView extends ItemView{
       side.createDiv({cls:'aw-lib-heading',text:'资源目录'});
       const box=side.createDiv({cls:'aw-lib-group'});
       const walk=(node,depth,tone)=>{
-        const open=this.expanded.has(node.path)||(f.kind==='folder'&&f.value.startsWith(node.path+'/'));
+        const open=this.expanded.has(node.path);
         const b=row(box,{kind:'folder',value:node.path,icon:open&&node.children.length?'folder-open':'folder',text:node.name,count:node.count,depth,tone,title:node.path});
         if(node.children.length){
           const twist=doc.createElement('span');twist.className='aw-lib-twist';twist.setAttribute('aria-label',open?'收起':'展开');
@@ -5278,6 +5404,7 @@ class LibraryView extends ItemView{
     this.cols=Array.from({length:n},()=>this.gridEl.createDiv({cls:'aw-lib-col'}));
   }
   renderGrid(){
+    window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
     const top=this.mainEl.scrollTop;
     this.gridEl.empty();this.cards.clear();this.shown=0;
     this.contentEl.dataset.size=this.filter.size;
@@ -5298,10 +5425,20 @@ class LibraryView extends ItemView{
     this.shown+=batch.length;
     this.moreEl.hidden=this.shown>=this.list.length;
   }
+  scheduleRelayout(){
+    if(this.relayoutTimer)return;
+    this.relayoutTimer=window.setTimeout(()=>{
+      this.relayoutTimer=0;
+      if(this.gridEl&&this.cols.length>1)this.relayout();
+    },120);
+  }
   relayout(){
+    if(!this.gridEl)return;
+    const top=this.mainEl.scrollTop;
     const shown=this.list.slice(0,this.shown);
     this.gridEl.empty();this.makeColumns();
     L.placeCards(shown,this.heights,this.colWidth,GAP).forEach((col,i)=>{const card=this.cards.get(shown[i].path);if(card)this.cols[col].appendChild(card);});
+    this.mainEl.scrollTop=top;
   }
 
   // One picture card: thumbnail with its size and type, name, format and file size, stars, tags.
@@ -5310,17 +5447,20 @@ class LibraryView extends ItemView{
     const card=doc.createElement('div');card.className='aw-lib-card';card.tabIndex=0;card.draggable=true;card.dataset.path=item.path;card.title=item.path;
     const thumb=card.createDiv({cls:'aw-lib-thumb'});
     const img=thumb.createEl('img',{attr:{alt:item.name,loading:'lazy',decoding:'async',draggable:'false'}});
+    img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('load',()=>{
+      const prevDims=this.library.dims.get(item.path);
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       if(!this.library.palettes.has(item.path)){
         const pal=sampleImageColors(img,doc);
-        if(pal)this.library.setPalette(item.path,pal);
+        this.library.setPalette(item.path,pal||{colors:[],palette:[]});
       }
       const now=this.library.dims.get(item.path);
       if(now)this.fillDims(card,now.w,now.h);
       const pal=this.library.palettes.get(item.path);
       if(pal)this.fillSwatches(card,pal.palette);
+      if(!prevDims&&now&&this.cols.length>1)this.scheduleRelayout();
     },{once:true});
     img.addEventListener('error',()=>card.addClass('is-broken'),{once:true});
     const badges=thumb.createDiv({cls:'aw-lib-badges'});
@@ -5516,6 +5656,7 @@ class ImagePreviewModal extends Modal{
     const frame=stage.createDiv({cls:'aw-lib-stage-frame'+(this.zoomed?' is-zoomed':'')});
     const file=this.library.file(item.path);
     const img=frame.createEl('img',{cls:'aw-lib-stage-img',attr:{alt:item.name}});
+    img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('click',()=>{this.zoomed=!this.zoomed;frame.classList.toggle('is-zoomed',this.zoomed);});
     if(pool.length>1)stage.createDiv({cls:'aw-lib-stage-counter',text:`${index+1} / ${pool.length}`});
@@ -5541,10 +5682,14 @@ class ImagePreviewModal extends Modal{
     palSec.createDiv({cls:'aw-lib-inspect-label',text:'主色板'});
     const swatchRow=palSec.createDiv({cls:'aw-lib-swatches'});
     const familyRow=palSec.createDiv({cls:'aw-lib-color-chips'});
-    const fillPalette=(palInfo)=>{
+    const fillPalette=(palInfo,state='ready')=>{
       swatchRow.empty();familyRow.empty();
       const swatches=palInfo?.palette||[];
-      if(!swatches.length){swatchRow.createSpan({cls:'aw-lib-hint',text:'读取中…'});return;}
+      if(!swatches.length){
+        const text=state==='loading'?'读取中…':state==='error'?'无法读取图片':'暂无可提取主色';
+        swatchRow.createSpan({cls:'aw-lib-hint',text});
+        return;
+      }
       for(const hex of swatches){
         const chip=swatchRow.createEl('button',{cls:'aw-lib-swatch',attr:{type:'button',title:hex}});
         const dot=chip.createSpan({cls:'aw-lib-swatch-dot'});
@@ -5559,14 +5704,23 @@ class ImagePreviewModal extends Modal{
         b.addEventListener('click',()=>{this.view.filter.color=cid;this.view.syncControls();this.view.saveState();this.view.refresh();this.close();});
       }
     };
-    fillPalette(this.library.palettes.get(item.path));
-    img.addEventListener('load',()=>{
+    const existingPal=this.library.palettes.get(item.path);
+    fillPalette(existingPal,existingPal?'ready':file?'loading':'error');
+    const onImgReady=()=>{
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       dimsText.textContent=`${img.naturalWidth} × ${img.naturalHeight} · ${item.ext.toUpperCase()} · ${L.formatSize(item.size)}`;
       let pal=this.library.palettes.get(item.path);
-      if(!pal){pal=sampleImageColors(img,doc);if(pal)this.library.setPalette(item.path,pal);}
-      fillPalette(pal);
-    },{once:true});
+      if(!pal){
+        pal=sampleImageColors(img,doc)||{colors:[],palette:[]};
+        this.library.setPalette(item.path,pal);
+      }
+      fillPalette(pal,'ready');
+    };
+    if(img.complete&&img.naturalWidth>0)onImgReady();
+    else if(file){
+      img.addEventListener('load',onImgReady,{once:true});
+      img.addEventListener('error',()=>fillPalette(null,'error'),{once:true});
+    }
 
     const tagSec=side.createDiv({cls:'aw-lib-inspect-sec'});
     tagSec.createDiv({cls:'aw-lib-inspect-label',text:'标签'});
@@ -5862,7 +6016,7 @@ class TypingMotion extends Component{
       update(update){
         if(update.focusChanged&&!update.view.hasFocus){this.hide();return;}
         if(update.docChanged||update.selectionSet){this.schedule(true);return;}
-        if(update.geometryChanged||update.focusChanged){this.schedule(false);}
+        if(update.geometryChanged||update.viewportChanged||update.focusChanged){this.schedule(false);}
       }
       schedule(animate){
         if(this.destroyed)return;

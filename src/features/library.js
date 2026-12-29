@@ -136,12 +136,15 @@ class Library extends Component{
     if(this.views().some(v=>v.filter.shape!=='all'))this.changed();
   }
   setPalette(path,info){
-    if(!info||(!info.colors?.length&&!info.palette?.length))return;
+    if(!info)return;
+    const colors=Array.isArray(info.colors)?info.colors:[];
+    const palette=Array.isArray(info.palette)?info.palette:[];
+    const clean={colors,palette};
     const prev=this.palettes.get(path);
-    if(prev&&prev.palette.join()===info.palette.join()&&prev.colors.join()===info.colors.join())return;
-    this.palettes.set(path,info);
+    if(prev&&prev.palette.join()===palette.join()&&prev.colors.join()===colors.join())return;
+    this.palettes.set(path,clean);
     const item=this.cache?.find(i=>i.path===path);
-    if(item){item.colors=info.colors;item.palette=info.palette;}
+    if(item){item.colors=colors;item.palette=palette;}
     if(this.views().some(v=>v.filter.color!=='all'))this.changed();
   }
   // Load pictures whose sizes or colours are still unknown when filtering by shape or colour, four at a time.
@@ -158,12 +161,13 @@ class Library extends Component{
       if(!file){this.probing.delete(path);continue;}
       this.active++;
       const img=new win.Image();
+      img.crossOrigin='anonymous';
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
-          if(pal)this.setPalette(path,pal);
+          this.setPalette(path,pal||{colors:[],palette:[]});
         }else this.failed.add(path);
         this.probe([],doc,{needColor});
       };
@@ -173,11 +177,13 @@ class Library extends Component{
   setRating(path,n){L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();}
   setTags(path,tags){L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();}
   editableMarkdownLeaf(){
-    const ok=leaf=>Boolean(leaf?.view&&MarkdownView&&leaf.view instanceof MarkdownView&&leaf.view.getMode?.()!=='preview');
+    const leaves=this.app.workspace.getLeavesOfType?.('markdown');
+    const alive=leaf=>!Array.isArray(leaves)||leaves.includes(leaf);
+    const ok=leaf=>Boolean(leaf?.view&&MarkdownView&&leaf.view instanceof MarkdownView&&leaf.view.getMode?.()!=='preview'&&alive(leaf));
     if(ok(this.lastMarkdownLeaf))return this.lastMarkdownLeaf;
     const recent=this.app.workspace.getMostRecentLeaf?.();
     if(ok(recent))return recent;
-    return this.app.workspace.getLeavesOfType?.('markdown')?.find(ok)??null;
+    return leaves?.find(ok)??null;
   }
   async ingest(files,{folder='',doc=null}={}){
     const valid=extractImageFiles(files);
@@ -227,6 +233,7 @@ class LibraryView extends ItemView{
   constructor(leaf,library){
     super(leaf);this.library=library;this.plugin=library.plugin;
     this.filter=cleanFilter(null);this.shuffleSeed=0;this.internalDrag=false;
+    this.typingTimer=0;this.relayoutTimer=0;
     this.expanded=new Set();this.list=[];this.listKey='';this.shown=0;this.cards=new Map();this.cols=[];
   }
   getViewType(){return VIEW;}
@@ -235,8 +242,16 @@ class LibraryView extends ItemView{
   // The filter is kept with the pane, so it survives a restart.
   getState(){return {...super.getState?.(),filter:this.filter};}
   async setState(state,result){
-    if(state?.filter){this.filter=cleanFilter(state.filter);this.syncControls();this.refresh(true);}
+    if(state?.filter){
+      this.filter=cleanFilter(state.filter);
+      if(this.filter.scope.kind==='folder'&&this.filter.scope.value)this.expandAncestors(this.filter.scope.value);
+      this.syncControls();this.refresh(true);
+    }
     await super.setState?.(state,result);
+  }
+  expandAncestors(folderPath){
+    const parts=String(folderPath||'').split('/').filter(Boolean);
+    for(let i=1;i<parts.length;i++)this.expanded.add(parts.slice(0,i).join('/'));
   }
   async onOpen(){
     const root=this.contentEl,doc=root.ownerDocument;root.empty();root.addClass('aw-lib');root.tabIndex=-1;
@@ -257,14 +272,13 @@ class LibraryView extends ItemView{
     this.roamBtn=tools.createEl('button',{cls:'aw-lib-tool',attr:{type:'button','aria-label':'随机漫游',title:'随机漫游'}});
     setIcon(this.roamBtn.createSpan({cls:'aw-lib-tool-icon'}),'shuffle');this.roamBtn.createSpan({text:'漫游'});
     this.registerDomEvent(this.roamBtn,'click',()=>{
-      this.shuffleSeed=((Date.now()^(this.shuffleSeed*1664525+1013904223))>>>0)||1;
+      this.shuffleSeed=this.shuffleSeed>0?0:(((Date.now()^0x9e3779b9)>>>0)||1);
       this.syncControls();this.refresh(true);
     });
 
     const search=head.createDiv({cls:'aw-lib-search'});setIcon(search.createSpan({cls:'aw-lib-search-icon'}),'search');
     this.searchEl=search.createEl('input',{attr:{type:'search',placeholder:'搜索素材','aria-label':'搜索素材'}});
-    let typing=0;
-    this.registerDomEvent(this.searchEl,'input',()=>{window.clearTimeout(typing);typing=window.setTimeout(()=>{this.filter.text=this.searchEl.value;this.refresh();},150);});
+    this.registerDomEvent(this.searchEl,'input',()=>{window.clearTimeout(this.typingTimer);this.typingTimer=window.setTimeout(()=>{this.typingTimer=0;this.filter.text=this.searchEl.value;this.refresh();},150);});
     const bar=head.createDiv({cls:'aw-lib-filters'});
     // Narrow panes have no side list: the scope is a dropdown instead.
     this.scopeEl=bar.createEl('select',{cls:'dropdown aw-lib-pill aw-lib-scope',attr:{'aria-label':'范围'}});
@@ -338,7 +352,11 @@ class LibraryView extends ItemView{
     this.syncControls();
     this.refresh(true);
   }
-  async onClose(){this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.contentEl.empty();}
+  async onClose(){
+    window.clearTimeout(this.typingTimer);this.typingTimer=0;
+    window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
+    this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();
+  }
   saveState(){this.app.workspace.requestSaveLayout?.();}
   ingestHere(files){
     const folder=this.filter.scope.kind==='folder'?this.filter.scope.value:'';
@@ -356,7 +374,11 @@ class LibraryView extends ItemView{
     }
     if(this.searchEl&&this.searchEl.value!==this.filter.text)this.searchEl.value=this.filter.text;
   }
-  setScope(kind,value=''){this.filter.scope={kind,value};this.saveState();this.refresh();}
+  setScope(kind,value=''){
+    this.filter.scope={kind,value};
+    if(kind==='folder'&&value)this.expandAncestors(value);
+    this.saveState();this.refresh();
+  }
   // Links are resolved again after every save while typing. A hidden pane (another sidebar tab,
   // a collapsed sidebar) skips that work and catches up when it is shown.
   refreshWhenShown(){
@@ -407,7 +429,7 @@ class LibraryView extends ItemView{
       side.createDiv({cls:'aw-lib-heading',text:'资源目录'});
       const box=side.createDiv({cls:'aw-lib-group'});
       const walk=(node,depth,tone)=>{
-        const open=this.expanded.has(node.path)||(f.kind==='folder'&&f.value.startsWith(node.path+'/'));
+        const open=this.expanded.has(node.path);
         const b=row(box,{kind:'folder',value:node.path,icon:open&&node.children.length?'folder-open':'folder',text:node.name,count:node.count,depth,tone,title:node.path});
         if(node.children.length){
           const twist=doc.createElement('span');twist.className='aw-lib-twist';twist.setAttribute('aria-label',open?'收起':'展开');
@@ -463,6 +485,7 @@ class LibraryView extends ItemView{
     this.cols=Array.from({length:n},()=>this.gridEl.createDiv({cls:'aw-lib-col'}));
   }
   renderGrid(){
+    window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
     const top=this.mainEl.scrollTop;
     this.gridEl.empty();this.cards.clear();this.shown=0;
     this.contentEl.dataset.size=this.filter.size;
@@ -483,10 +506,20 @@ class LibraryView extends ItemView{
     this.shown+=batch.length;
     this.moreEl.hidden=this.shown>=this.list.length;
   }
+  scheduleRelayout(){
+    if(this.relayoutTimer)return;
+    this.relayoutTimer=window.setTimeout(()=>{
+      this.relayoutTimer=0;
+      if(this.gridEl&&this.cols.length>1)this.relayout();
+    },120);
+  }
   relayout(){
+    if(!this.gridEl)return;
+    const top=this.mainEl.scrollTop;
     const shown=this.list.slice(0,this.shown);
     this.gridEl.empty();this.makeColumns();
     L.placeCards(shown,this.heights,this.colWidth,GAP).forEach((col,i)=>{const card=this.cards.get(shown[i].path);if(card)this.cols[col].appendChild(card);});
+    this.mainEl.scrollTop=top;
   }
 
   // One picture card: thumbnail with its size and type, name, format and file size, stars, tags.
@@ -495,17 +528,20 @@ class LibraryView extends ItemView{
     const card=doc.createElement('div');card.className='aw-lib-card';card.tabIndex=0;card.draggable=true;card.dataset.path=item.path;card.title=item.path;
     const thumb=card.createDiv({cls:'aw-lib-thumb'});
     const img=thumb.createEl('img',{attr:{alt:item.name,loading:'lazy',decoding:'async',draggable:'false'}});
+    img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('load',()=>{
+      const prevDims=this.library.dims.get(item.path);
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       if(!this.library.palettes.has(item.path)){
         const pal=sampleImageColors(img,doc);
-        if(pal)this.library.setPalette(item.path,pal);
+        this.library.setPalette(item.path,pal||{colors:[],palette:[]});
       }
       const now=this.library.dims.get(item.path);
       if(now)this.fillDims(card,now.w,now.h);
       const pal=this.library.palettes.get(item.path);
       if(pal)this.fillSwatches(card,pal.palette);
+      if(!prevDims&&now&&this.cols.length>1)this.scheduleRelayout();
     },{once:true});
     img.addEventListener('error',()=>card.addClass('is-broken'),{once:true});
     const badges=thumb.createDiv({cls:'aw-lib-badges'});
@@ -701,6 +737,7 @@ class ImagePreviewModal extends Modal{
     const frame=stage.createDiv({cls:'aw-lib-stage-frame'+(this.zoomed?' is-zoomed':'')});
     const file=this.library.file(item.path);
     const img=frame.createEl('img',{cls:'aw-lib-stage-img',attr:{alt:item.name}});
+    img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('click',()=>{this.zoomed=!this.zoomed;frame.classList.toggle('is-zoomed',this.zoomed);});
     if(pool.length>1)stage.createDiv({cls:'aw-lib-stage-counter',text:`${index+1} / ${pool.length}`});
@@ -726,10 +763,14 @@ class ImagePreviewModal extends Modal{
     palSec.createDiv({cls:'aw-lib-inspect-label',text:'主色板'});
     const swatchRow=palSec.createDiv({cls:'aw-lib-swatches'});
     const familyRow=palSec.createDiv({cls:'aw-lib-color-chips'});
-    const fillPalette=(palInfo)=>{
+    const fillPalette=(palInfo,state='ready')=>{
       swatchRow.empty();familyRow.empty();
       const swatches=palInfo?.palette||[];
-      if(!swatches.length){swatchRow.createSpan({cls:'aw-lib-hint',text:'读取中…'});return;}
+      if(!swatches.length){
+        const text=state==='loading'?'读取中…':state==='error'?'无法读取图片':'暂无可提取主色';
+        swatchRow.createSpan({cls:'aw-lib-hint',text});
+        return;
+      }
       for(const hex of swatches){
         const chip=swatchRow.createEl('button',{cls:'aw-lib-swatch',attr:{type:'button',title:hex}});
         const dot=chip.createSpan({cls:'aw-lib-swatch-dot'});
@@ -744,14 +785,23 @@ class ImagePreviewModal extends Modal{
         b.addEventListener('click',()=>{this.view.filter.color=cid;this.view.syncControls();this.view.saveState();this.view.refresh();this.close();});
       }
     };
-    fillPalette(this.library.palettes.get(item.path));
-    img.addEventListener('load',()=>{
+    const existingPal=this.library.palettes.get(item.path);
+    fillPalette(existingPal,existingPal?'ready':file?'loading':'error');
+    const onImgReady=()=>{
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       dimsText.textContent=`${img.naturalWidth} × ${img.naturalHeight} · ${item.ext.toUpperCase()} · ${L.formatSize(item.size)}`;
       let pal=this.library.palettes.get(item.path);
-      if(!pal){pal=sampleImageColors(img,doc);if(pal)this.library.setPalette(item.path,pal);}
-      fillPalette(pal);
-    },{once:true});
+      if(!pal){
+        pal=sampleImageColors(img,doc)||{colors:[],palette:[]};
+        this.library.setPalette(item.path,pal);
+      }
+      fillPalette(pal,'ready');
+    };
+    if(img.complete&&img.naturalWidth>0)onImgReady();
+    else if(file){
+      img.addEventListener('load',onImgReady,{once:true});
+      img.addEventListener('error',()=>fillPalette(null,'error'),{once:true});
+    }
 
     const tagSec=side.createDiv({cls:'aw-lib-inspect-sec'});
     tagSec.createDiv({cls:'aw-lib-inspect-label',text:'标签'});

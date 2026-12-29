@@ -119,11 +119,13 @@ test('document snippet ships flat borderless chrome with opaque floats and a scr
   const root=path.resolve(__dirname,'..'),css=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8');
   assert.match(css,/mod-sidedock \.workspace-tabs > \.workspace-tab-container \{\s*margin: 0;\s*border: 0;\s*border-radius: 0;\s*background: transparent;\s*box-shadow: none;/,'sidebars sit flat on the window sheet');
   assert.match(css,/\.workspace-split\.mod-root,\s*\.workspace-split\.mod-root :is\([^)]*\.workspace-leaf-content[^)]*\) \{\s*margin: 0;\s*padding: 0;\s*border: 0;\s*border-radius: 0;\s*background: transparent;\s*box-shadow: none;/,'the note sits flat on the window sheet without a separate white card');
+  assert.doesNotMatch(css,/\.workspace-split\.mod-root \{--background-primary: transparent;\}/,'root --background-primary stays opaque for Canvas/PDF/popups');
   assert.match(css,/--divider-color: transparent;/,'no permanent vertical divider line');
   assert.match(css,/\.workspace-leaf-resize-handle \{border-color: transparent;\}/);
   assert.match(css,/--ds-frost: var\(--ds-grain\), var\(--ds-glass-sheen\), var\(--ds-paper\);/,'floating surfaces end on an opaque paper layer');
   assert.match(css,/--ds-grain: url\("data:image\/svg\+xml;utf8,<svg [^\n]*<\/svg>"\);\n/,'the grain is one intact declaration');
-  assert.match(css,/\.mod-root \.workspace-tab-header \{align-self: center;/,'note tabs clear the window top');
+  assert.match(css,/\.mod-root \.workspace-tabs:not\(\.mod-stacked\) \.workspace-tab-header \{align-self: center;/,'note tabs clear the window top without collapsing stacked vertical spines');
+  assert.match(css,/\.mod-root \.workspace-tabs\.mod-stacked \.workspace-leaf \{background: var\(--ds-bg\);/,'stacked tabs keep opaque leaves');
   assert.match(css,/\.notice \{color: var\(--ds-text\);\}/,'notices are white cards, so their text must be dark to be readable');
   assert.match(css,/body:is\(\.theme-light,\.theme-dark\) \{background-color: var\(--ds-bg\);\}/,'non-translucent and detached windows never show a black title bar');
   assert.match(css,/\.workspace \{background: var\(--ds-bg\);\}/,'the default window floor is plain, no wallpaper or gradient');
@@ -134,7 +136,7 @@ test('document snippet ships flat borderless chrome with opaque floats and a scr
   assert.match(css,/img:not\(\[width\]\) \{max-width:min\(100%, var\(--aw-figure-max-width\)\);\}/);
   assert.match(css,/\.callout\[data-callout="figure"\] img:not\(\[width\]\) \{max-height:var\(--aw-figure-max-height\);object-fit:contain;\}/,'explicit-width portraits are never letterboxed by max-height');
   assert.match(css,/\.callout\[data-callout="figure"\] > \.callout-content \{[^}]*overflow:visible;/,'callout-content never clips the 1px outer image hairline');
-  assert.match(css,/\.cm-embed-block:has\(> \.callout\[data-callout="figure"\]\) \{overflow:visible;\}/,'Live Preview embed block never clips figure edges or floating bar');
+  assert.match(css,/\.cm-embed-block:has\(\.callout:is\(\[data-callout="figure"\],\[data-callout="table"\]\)\) \{overflow:visible;\}/,'Live Preview embed block never clips figure/table edges or floating bar');
   assert.match(css,/\[data-callout-metadata="grid-1"\] \{--aw-figure-columns:1;--aw-figure-cell-max:var\(--aw-figure-max-width\);\}/,'grid-1 uses the single-figure 720px cap instead of 420px');
   assert.match(css,/\[data-callout-metadata\^="grid-"\] \.image-embed:has\(> img:not\(\[width\]\)\) \{width:auto;\}/,'in a grid the embed hugs its image, so the resize dot sits on the image corner');
   assert.match(css,/\[data-callout-metadata\^="mosaic-"\] \.image-embed:has\(> img:not\(\[width\]\)\) \{width:auto;\}/,'in a mosaic the embed also hugs its image so tall portraits never letterbox');
@@ -148,7 +150,7 @@ test('the toolbar has no palette chip; one palette ships light and dark twins wi
   const block=selector=>{const m=new RegExp(selector.replace(/\./g,'\\.')+'\\s*\\{([^}]*)\\}').exec(tokens);assert.ok(m,selector);return new Set(m[1].match(/--ds-(?:tone-\w+|bg|paper|text|heading|muted|faint|border|heat-0)(?=\s*:)/g));};
   assert.deepEqual([...block('body.theme-dark')].sort(),[...block('body')].sort());
   const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
-  assert.ok(plugin.includes('body.theme-dark .workspace-leaf-content[data-type="algorithm-workbench"], body.theme-dark .aw-view, body.theme-dark .aw-figure-modal, body.theme-dark .aw-lib, body.theme-dark .aw-lib-modal, body.theme-dark .workspace-leaf-content[data-type="aw-annotation-center"], body.theme-dark .aw-annot-center, body.theme-dark .aw-annot-modal {'));
+  assert.match(plugin,/@media screen \{[\s\S]*:where\(body\) \{[\s\S]*:where\(body\.theme-dark\) \{/,'plugin tokens use zero-specificity screen-only fallbacks so warm-paper and print tokens always win');
 });
 test('print resets outrank the token selectors and keep headings and tones dark',()=>{
   const root=path.resolve(__dirname,'..'),print=fs.readFileSync(path.join(root,'src/styles/print.css'),'utf8');
@@ -187,7 +189,7 @@ test('inside an Obsidian pane the dashboard reaches the card edge and shares one
   const leaf='.workspace .workspace-split .workspace-leaf-content[data-type="algorithm-workbench"]';
   assert.ok(css.includes(`${leaf} > .view-content.aw-view {padding:0;background:transparent;}`),'beats Obsidian default view padding');
   assert.ok(css.includes(`${leaf} > .view-header {background:transparent;`));
-  assert.ok(css.includes('.workspace-leaf-content[data-type="algorithm-workbench"], .aw-view, .aw-figure-modal, .aw-lib, .aw-lib-modal, .workspace-leaf-content[data-type="aw-annotation-center"], .aw-annot-center, .aw-annot-modal {'),'pane (image library, annotation center and modals) receive the tokens they paint with');
+  assert.ok(css.includes(':where(body) {')&&css.includes(':where(body.theme-dark) {'),'all plugin views and modals inherit zero-specificity fallback tokens without overriding warm-paper');
 });
 
 test('the board is a bento grid with KPI, today, trend and monthly modules; no style chip',()=>{
@@ -261,9 +263,12 @@ test('window glass: warm-paper whole-window fallback and single-tint anti-ghosti
   assert.match(css,/body\.aw-glass:not\(\.is-translucent\):not\(\.is-popout-modal\) \{[^}]*--ds-bg: #fbf8ef;/);
   assert.match(css,/body\.theme-dark\.aw-glass:not\(\.is-translucent\):not\(\.is-popout-modal\) \{[^}]*--ds-bg: #191816;/);
   assert.match(css,/body\.aw-glass:not\(\.is-translucent\):not\(\.is-popout-modal\) \.app-container::before \{/);
-  // Anti-ghosting native macOS translucency guardrails.
-  assert.match(css,/body\.is-translucent:not\(\.is-popout-window\):not\(\.is-popout-modal\) \{[^}]*--aw-trans-shell: rgba\(255,255,255,\.05\);[^}]*background: transparent !important;/);
-  assert.match(css,/body\.is-translucent:not\(\.is-popout-window\):not\(\.is-popout-modal\) \.workspace-split\.mod-root \{\s*background: var\(--aw-trans-shell\) !important;\s*contain: paint;/);
+  // Anti-ghosting native macOS translucency guardrails (disabled in fullscreen so windows never turn black).
+  assert.match(css,/body\.is-translucent:not\(\.is-popout-window\):not\(\.is-popout-modal\):not\(\.is-fullscreen\) \{[^}]*--aw-trans-shell: rgba\(255,255,255,\.05\);[^}]*background: transparent !important;/);
+  assert.match(css,/body\.is-translucent:not\(\.is-popout-window\):not\(\.is-popout-modal\):not\(\.is-fullscreen\) \.workspace-split\.mod-root \{\s*background: var\(--aw-trans-shell\) !important;\s*contain: paint;/);
+  assert.doesNotMatch(src,/--ds-glass-grain-opacity:\s*1\.[1-9]/,'grain opacity stays within [0, 1]');
+  assert.match(css,/html:has\(body:is\(\.is-popout-window,\.is-popout-modal\)\) \{[^}]*background-color: #f5f6f8 !important;/);
+  assert.match(css,/html:has\(body\.theme-dark:is\(\.is-popout-window,\.is-popout-modal\)\) \{\s*background-color: #18191c !important;/);
   assert.match(css,/body\.is-translucent:not\(\.is-popout-window\) \.workspace \*[\s\S]*?backdrop-filter: none !important;\s*will-change: auto !important;/);
   assert.match(css,/body\.is-translucent:not\(\.is-popout-window\) :is\(\.workspace-split,\.workspace-tabs,\.workspace-tab-container,\.workspace-leaf,\.workspace-tab-header\) \{\s*transition: none !important;/);
   assert.match(css,/body:is\(\.is-popout-window,\.is-popout-modal\) \{[\s\S]*?background: var\(--ds-bg\) !important;/);
@@ -279,7 +284,7 @@ test('small fixes stay: search text clears its buttons, no permanent divider, no
   assert.match(css,/\.search-input-container input \{padding-inline-end: 32px;text-overflow: ellipsis;\}/);
   assert.match(css,/\.search-input-container:has\(\.input-right-decorator\) input \{padding-inline-end: 64px;\}/,'room for the Aa match-case toggle');
   assert.match(css,/body:is\(\.theme-light,\.theme-dark\) \{[^}]*--divider-color: transparent;/,'no permanent vertical divider line');
-  assert.match(plugin,/\.cm-embed-block:has\(> \.callout\[data-callout="figure"\]\):hover \{box-shadow:none;\}/);
+  assert.match(plugin,/\.cm-embed-block:has\(\.callout\[data-callout="figure"\]\):hover \{box-shadow:none;\}/);
   // Newer Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, so the standard property must be there.
   assert.match(plugin,/\.aw-has-ruler :is\(\.cm-scroller,\.markdown-preview-view\) \{scrollbar-width: none;\}/);
 });
@@ -308,12 +313,41 @@ test('tables look the same in Live Preview and reading view: academia is exclude
   assert.match(css,/table :is\(th,td\) \{\n[^}]*padding:var\(--aw-cell-pad\);/);
   assert.doesNotMatch(css,/:not\(\.academia, \.academia \*\) table :is\(th,td\) \{[^}]*padding/,'the slab sets the variable, not the padding');
   assert.match(css,/body \.markdown-source-view\.mod-cm6 \.cm-table-widget :is\(th,td\) > \.table-cell-wrapper \{padding:var\(--aw-cell-pad\);\}/);
-  // Tables take their content width in both views; only wideTable spans the line.
+  // Tables take their content width in both views; only wideTable spans the line without squeezing the add-column button.
   assert.match(css,/:is\(\.markdown-rendered,\.markdown-source-view\) table \{\n  width:auto;max-width:100%;/);
-  assert.match(css,/body \.markdown-source-view\.mod-cm6\.wideTable \.cm-table-widget \.table-wrapper \{width:100%;\}/);
+  assert.match(css,/body \.markdown-source-view\.mod-cm6\.wideTable \.cm-table-widget \.table-wrapper \{min-width:100%;width:fit-content;\}/);
+  assert.match(css,/\.markdown-rendered :is\(\.table-wrapper,\.el-table\) \{max-width:100%;overflow-x:auto;scrollbar-width:thin;\}/);
+  assert.match(css,/\.callout\[data-callout="table"\] > \.callout-content \{width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;\}/);
+  assert.match(css,/--table-row-alt-background-hover: var\(--table-row-background-hover\);/);
+  assert.match(css,/\.academia table thead tr \{border:0;background:transparent;\}/);
+  assert.match(css,/table > tbody > tr:hover > td \{background-color: var\(--table-row-background-hover\);\}/);
   assert.doesNotMatch(css,/:is\(:not\(\.academia\),\.wideTable\) \.cm-table-widget \.table-wrapper/,'no forced full width in Live Preview');
   // Header labels stay on one line, so a short column is never squeezed to one Chinese character.
   assert.match(css,/table > thead \{--table-white-space: nowrap;\}/);
   // A captioned table shrinks with its table so the caption stays centred over it.
   assert.match(css,/\.callout\[data-callout="table"\]:not\(\.wideTable \*\) \{width: fit-content;max-width: 100%;margin-inline: auto;align-items: center;\}/);
+});
+
+test('regression guards: keyboard range menu, dark-mode borders, tooltip clamp, print callout reset, status bar and lightbox bounds',()=>{
+  const root=path.resolve(__dirname,'..');
+  const snippet=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8');
+  const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
+  // Keyboard chooseRange anchors to button bounds instead of (0, 0).
+  const shownPos=[];
+  const f=fixture({Menu:class{addItem(fn){fn({setTitle(){return this;},setChecked(){return this;},onClick(){return this;}});}showAtPosition(p){shownPos.push(p);}showAtMouseEvent(){shownPos.push('mouse');}}});
+  f.view.chooseRange({clientX:0,clientY:0,currentTarget:{getBoundingClientRect:()=>({left:120,bottom:64})}});
+  assert.equal(shownPos.length,1);assert.equal(shownPos[0].x,120);assert.equal(shownPos[0].y,68);
+  // Trend tooltip clamps smoothly across [0%, 100%]; dark mode gridlines and dividers use --ds-border / --ds-rule.
+  assert.match(plugin,/\.aw-view \.aw-tip \{[^}]*transform: translate\(calc\(-100% \* var\(--aw-x, \.5\)\), -6px\);/);
+  assert.match(plugin,/\.aw-view \.aw-trend-grid line \{stroke: var\(--ds-border\);/);
+  assert.match(plugin,/\.aw-view \.aw-kpi-foot \{[^}]*border-top: 1px dashed var\(--ds-border\);/);
+  assert.match(snippet,/\.callout\[data-callout="diagram"\] \{[^}]*border: 1px solid var\(--ds-border\);/);
+  // Lightbox stage stays bounded inside the modal when zoomed.
+  assert.match(plugin,/\.aw-lib-lightbox-body \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*height: min\(76vh, 680px\);/);
+  // Status bar stays opaque on the window sheet; print resets callouts cleanly even from dark mode.
+  assert.match(snippet,/\.status-bar \{[^}]*background: var\(--ds-bg\);/);
+  const print=snippet.slice(snippet.lastIndexOf('Source: src/styles/print.css'));
+  assert.match(print,/body:is\(\.theme-light,\.theme-dark\) :is\(\.markdown-rendered,\.markdown-source-view\) \.callout:not\(\[data-callout="figure"\],\[data-callout="table"\]\)/);
+  assert.match(print,/background-image:none;/);
+  assert.match(print,/\.markdown-rendered :not\(pre\) > code \{[^}]*box-shadow:none;/);
 });

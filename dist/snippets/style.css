@@ -197,9 +197,9 @@ body:is(.theme-light,.theme-dark) {
   --tab-divider-color: transparent;
   --tab-curve: 0px;
   --tab-radius: var(--ds-radius-control);
-  --status-bar-background: transparent;
-  --status-bar-border-color: transparent;
-  --status-bar-border-width: 0px;
+  --status-bar-background: var(--ds-bg);
+  --status-bar-border-color: var(--ds-border);
+  --status-bar-border-width: 1px;
   --status-bar-text-color: var(--ds-muted);
   --divider-color: transparent;
   --divider-color-hover: var(--ds-rule);
@@ -245,7 +245,7 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 }
 .workspace-split.mod-sidedock :is(.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container,.view-content,.workspace-sidedock-vault-profile) {background-color: transparent;}
 .workspace-split.mod-root,
-.workspace-split.mod-root :is(.workspace-tabs,.workspace-tab-container,.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container,.view-header,.view-content) {
+.workspace-split.mod-root :is(.workspace-tabs,.workspace-tab-container,.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container,.view-header) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -253,7 +253,17 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   background: transparent;
   box-shadow: none;
 }
-.workspace-split.mod-root {--background-primary: transparent;}
+.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"]) > .view-content,
+.workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view,.markdown-source-view,.markdown-preview-view,.cm-editor,.cm-scroller) {
+  background: transparent;
+}
+.workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"]) > .view-content {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .workspace-split.mod-root .view-header {height: var(--header-height, 40px);padding-inline: 10px;border-bottom: 0;}
 @media (hover: hover) {
   .workspace-split.mod-root .view-header-title-container {opacity: 0;transition: opacity 140ms ease;}
@@ -261,18 +271,33 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 }
 .workspace-tab-header-container {border-bottom: 0;}
 /* Note tabs: lightweight flat lens chips centred in the header row, never heavy white blocks. */
-.workspace .mod-root .workspace-tab-header-container-inner {margin-block: 0;padding-block: 0;align-items: center;}
-.workspace .mod-root .workspace-tab-header {align-self: center;height: calc(var(--header-height, 40px) - 12px);border-radius: 8px;box-shadow: none;}
-.workspace .mod-root .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);}
-.workspace .mod-root .workspace-tab-header.is-active::before,
-.workspace .mod-root .workspace-tab-header.is-active::after {display: none;}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header-container-inner {margin-block: 0;padding-block: 0;align-items: center;}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header {align-self: center;height: calc(var(--header-height, 40px) - 12px);border-radius: 8px;box-shadow: none;}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active::before,
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active::after {display: none;}
+.workspace .mod-root .workspace-tabs:not(.mod-stacked) .workspace-tab-header.is-active,
 .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: inset 0 0 0 1px var(--ds-border);}
 .workspace-tab-header.is-active .workspace-tab-header-inner-title {font-weight: 550;}
+/* Stacked tabs: preserve full vertical spines and opaque leaves so scrolled panes never bleed through. */
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-leaf {background: var(--ds-bg);border-left: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {background: var(--ds-shell);border-right: 1px solid var(--ds-border);}
+.workspace .mod-root .workspace-tabs.mod-stacked .workspace-tab-header.is-active {background: var(--ds-paper);box-shadow: none;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-header {padding: 8px 12px;}
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title,
 .workspace-leaf-content[data-type="file-explorer"] .nav-file-title {font-family: var(--ds-font-ui);}
 .workspace-leaf-content[data-type="file-explorer"] .nav-folder-title {font-weight: 600;}
-.status-bar {font-family: var(--ds-font-numeric);font-size: 11.5px;border: 0;background: transparent;box-shadow: none;color: var(--ds-muted);}
+.status-bar {
+  font-family: var(--ds-font-numeric);
+  font-size: 11.5px;
+  border: 1px solid var(--ds-border);
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 8px;
+  background: var(--ds-bg);
+  box-shadow: none;
+  color: var(--ds-muted);
+}
 /* Floating surfaces (menus, sheets, popovers, dialogs) stay opaque with a crisp rim and shadow; no CSS blur. */
 :is(.menu,.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {
   border: 1px solid var(--ds-glass-edge);
@@ -509,6 +534,7 @@ body {
   /* A step lighter than core's 2px so the active outline does not outweigh the 1px table frame. */
   --table-selection-border-width: 1.5px;
   --table-row-background-hover: rgba(var(--ds-tone-accent),.035);
+  --table-row-alt-background-hover: var(--table-row-background-hover);
   --table-cell-vertical-alignment: top;
   --table-white-space: normal;
 }
@@ -558,18 +584,19 @@ body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout:not([data
 :is(.markdown-rendered,.markdown-source-view) table :is(th,td)[align="right"] {text-align:right;}
 :is(.markdown-rendered,.markdown-source-view).experiment table {--aw-cell-pad:8px 12px;}
 /* Legacy class remains a three-line academic table, with no competing preset. */
-:is(.markdown-rendered,.markdown-source-view).academia table {width:auto;border-block:2px solid var(--ds-text);}
-:is(.markdown-rendered,.markdown-source-view).academia table :is(th,td) {border:0;background:transparent;}
+:is(.markdown-rendered,.markdown-source-view).academia table {width:auto;border-block:2px solid var(--ds-text);--table-header-background:transparent;}
+:is(.markdown-rendered,.markdown-source-view).academia table :is(th,td),
+:is(.markdown-rendered,.markdown-source-view).academia table thead tr {border:0;background:transparent;}
 :is(.markdown-rendered,.markdown-source-view).academia table thead {border-bottom:1px solid var(--ds-text);}
 :is(.markdown-rendered,.markdown-source-view).wideTable table {min-width:100%;}
 /* Tables take the width their content needs (up to the line), as Obsidian and most themes do;
    a note with cssclasses: wideTable spans the line instead. */
-.markdown-rendered .table-wrapper {max-width:100%;overflow-x:auto;}
+.markdown-rendered :is(.table-wrapper,.el-table) {max-width:100%;overflow-x:auto;scrollbar-width:thin;}
 /* Live Preview: the editable text of a cell sits in .table-cell-wrapper; give it the cell's room.
    Its .table-wrapper hugs the table (fit-content), which already matches reading view's content
-   width; only a wideTable note stretches it across the line. */
+   width; only a wideTable note stretches it across the line without squeezing the add-column button. */
 body .markdown-source-view.mod-cm6 .cm-table-widget :is(th,td) > .table-cell-wrapper {padding:var(--aw-cell-pad);}
-body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {width:100%;}
+body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {min-width:100%;width:fit-content;}
 .markdown-rendered pre {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);border:1px solid var(--ds-border);border-radius:var(--ds-radius-content);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--ds-tone-accent),.035),rgba(var(--ds-tone-accent),0) 60%),var(--ds-code-bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
 .markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
@@ -622,7 +649,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {wi
   text-align:var(--aw-figure-align,center);
   overflow:visible;
 }
-.markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]) {overflow:visible;}
+.markdown-source-view.mod-cm6 .cm-embed-block:has(.callout:is([data-callout="figure"],[data-callout="table"])) {overflow:visible;}
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"] > .callout-content > p {
   margin:0;
   padding:0;
@@ -728,13 +755,17 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {wi
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img {display:block;min-width:0;max-width:100%;height:auto;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img:not([width]) {width:100%;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:has(> img:not([width])) {width:100%;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed {grid-column:1;}
-.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed:first-of-type {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(2) {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(4) {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(5) {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type:nth-last-of-type(n+6) {grid-row:span 5;}
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(2),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2) > .image-embed:first-of-type {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(4),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > .image-embed:first-of-type {grid-row:span 3;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(5),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > .image-embed:first-of-type {grid-row:span 4;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > .image-embed:first-of-type {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
   /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
@@ -745,7 +776,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {wi
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:first-of-type {grid-column:1;grid-row:auto;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:auto;}
 }
 @media print {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {break-inside:avoid;}
@@ -782,7 +813,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
 }
 .callout[data-callout="table"] > .callout-title > .callout-icon {display:none;}
 .callout[data-callout="table"] .callout-title-inner {font-weight:400;overflow-wrap:anywhere;}
-:is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"] > .callout-content {padding:0;background:transparent;}
+:is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"] > .callout-content {width:100%;max-width:100%;min-width:0;padding:0;background:transparent;overflow-x:auto;scrollbar-width:thin;}
 .callout[data-callout="table"] > .callout-content table {margin-block:0;}
 @media print {
   .callout[data-callout="table"] > .callout-title {break-after:avoid;page-break-after:avoid;}
@@ -798,7 +829,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
 :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"] {
   --callout-color: var(--ds-tone-neutral);
   padding: 18px 22px 20px;
-  border: 1px solid rgba(var(--ds-ink-rgb),.08);
+  border: 1px solid var(--ds-border);
   border-radius: 16px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.5);
   background-color: rgba(255,255,255,.32);
@@ -920,6 +951,9 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   :is(.markdown-rendered,.markdown-source-view) table > thead > tr:first-child > :last-child {border-start-end-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :first-child {border-end-start-radius: var(--aw-table-inner-radius, 0px);}
   :is(.markdown-rendered,.markdown-source-view) table > tbody:last-child > tr:last-child > :last-child {border-end-end-radius: var(--aw-table-inner-radius, 0px);}
+  /* Paint row hover on cells rather than the tr so rounded bottom corners never bleed square edges. */
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover {background-color: transparent;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) table > tbody > tr:hover > td {background-color: var(--table-row-background-hover);}
   /* Live Preview selection outline: where it meets the table's own edge it lies exactly on the frame
      (flush on all four sides, the frame's 10px curve at the corners) instead of core's fixed reach,
      which overshot the 1px frame. Inside the table core's insets stay. */
@@ -984,11 +1018,11 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     --ds-code-bg: rgba(34,28,18,.04);
     --ds-inset-bg: rgba(34,28,18,.045);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .048 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
-    --ds-glass-grain-opacity: 1;
+    --ds-glass-grain-opacity: .75;
     --divider-color: transparent;
   }
-  body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .5;}
-  body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1.35;}
+  body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .45;}
+  body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1;}
 
   body.theme-dark.aw-glass:not(.is-translucent):not(.is-popout-modal) {
     --ds-bg: #191816;
@@ -1007,7 +1041,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     --ds-inset-bg: rgba(255,248,235,.048);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 .96 0 0 0 0 .9 0 0 0 .032 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
   }
-  body.theme-dark.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #161512;--ds-canvas: #161512;--ds-glass-grain-opacity: 1.35;}
+  body.theme-dark.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #161512;--ds-canvas: #161512;--ds-glass-grain-opacity: 1;}
 
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .app-container {position: relative;isolation: isolate;background: var(--ds-bg);}
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .app-container::before {
@@ -1025,7 +1059,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 /* -------------------------------------------------------------------------- */
 /* 2. Native macOS translucent window (single-tint anti-ghosting glass)       */
 /* -------------------------------------------------------------------------- */
-body.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
+body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
   --aw-trans-shell: rgba(255,255,255,.05);
   --aw-trans-control: rgba(255,255,255,.22);
   --aw-trans-rim: rgba(255,255,255,.72);
@@ -1037,41 +1071,38 @@ body.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
   --divider-color: transparent;
   background: transparent !important;
 }
-body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(255,255,255,.02);}
-body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(255,255,255,.12);}
+body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
+body.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.12);}
 
-body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
+body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {
   --aw-trans-shell: rgba(20,20,20,.05);
   --aw-trans-control: rgba(255,255,255,.08);
   --aw-trans-rim: rgba(255,255,255,.14);
   --aw-trans-line: rgba(255,255,255,.07);
   --workspace-background-translucent: rgba(20,20,20,.005);
 }
-body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.02);}
-body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal) {--aw-trans-shell: rgba(20,20,20,.12);}
+body.theme-dark.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.02);}
+body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(20,20,20,.12);}
 
 @media screen {
   #startup-snapshot ~ .app-container {opacity: 0;}
 
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) :is(.app-container,.workspace) {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :is(.app-container,.workspace) {
     background: transparent !important;
   }
   /* Paint the single thin tint once on top-level splits and ribbon only. */
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary),
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
-    :is(.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
+    :is(.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.titlebar,.workspace-sidedock-vault-profile) {
     background: var(--aw-trans-shell) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .workspace-split.mod-root {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-split.mod-root {
     background: var(--aw-trans-shell) !important;
     contain: paint;
   }
   /* Clear every inner container so tints never stack into dense bands. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) :where(
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) :where(
     .workspace-tab-header-container,
     .view-header,
-    .status-bar,
     .workspace-split:not(.mod-root):not(.mod-left-split):not(.mod-right-split),
     .workspace-tabs,
     .workspace-tab-container,
@@ -1086,11 +1117,14 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   ) {
     background: transparent !important;
   }
-  /* Stacked tabs overlap while scrolling and need an opaque backing. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .status-bar {
     background: var(--ds-paper) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
+  /* Stacked tabs overlap while scrolling and need an opaque backing. */
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-leaf {
+    background: var(--ds-paper) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-root .workspace-tabs.mod-stacked .workspace-tab-header {
     background: var(--ds-bg) !important;
   }
   body.is-translucent:has(.workspace-leaf.mod-active .workspace-leaf-content[data-type="webviewer"]) .workspace-split.mod-left-split {
@@ -1112,24 +1146,24 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.is-translucent:not(.is-popout-window) .workspace-ribbon {transition: none !important;}
 
   /* Controls on glass: translucent lens active tab and quiet rest buttons. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .workspace-tab-header.is-active {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-tab-header.is-active {
     background: var(--aw-trans-control) !important;
     box-shadow: inset 0 1px 0 var(--aw-trans-rim), inset 0 0 0 1px var(--aw-trans-edge) !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.view-header,.nav-header,.workspace-tab-header-container,.workspace-sidedock-vault-profile)
     button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled) {
     background: transparent !important;
     box-shadow: none !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.view-header,.nav-header,.workspace-tab-header-container,.workspace-sidedock-vault-profile)
     button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled):hover {
     background: var(--ds-surface-hover) !important;
   }
 
   /* Floats on glass: opaque surface with top rim, zero backdrop-filter. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal)
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.menu,.suggestion-container,.popover,.hover-popover,.prompt,.notice,.select-dropdown,.modal) {
     background: var(--ds-paper) !important;
     border: 1px solid var(--aw-trans-edge) !important;
@@ -1137,7 +1171,7 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal) .modal-container .modal-bg {
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .modal-container .modal-bg {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -1146,7 +1180,10 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   html:has(body:is(.is-popout-window,.is-popout-modal)) {
     height: 100% !important;
     min-height: 100% !important;
-    background-color: var(--ds-bg) !important;
+    background-color: #f5f6f8 !important;
+  }
+  html:has(body.theme-dark:is(.is-popout-window,.is-popout-modal)) {
+    background-color: #18191c !important;
   }
   body:is(.is-popout-window,.is-popout-modal) {
     height: 100% !important;
@@ -1163,8 +1200,8 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   body.aw-glass .app-container::before {display: none;}
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal),
   body.theme-dark.is-translucent:not(.is-popout-window):not(.is-popout-modal) {
-    --aw-trans-shell: var(--ds-bg);
-    --workspace-background-translucent: var(--ds-bg);
+    --aw-trans-shell: var(--ds-bg) !important;
+    --workspace-background-translucent: var(--ds-bg) !important;
     background: var(--ds-bg) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
@@ -1255,9 +1292,10 @@ body.theme-dark.is-translucent.aw-glass-fog-strong:not(.is-popout-window):not(.i
   .markdown-rendered pre {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow:visible;break-inside:avoid;border-radius:0;padding:8pt;box-shadow:none;}
   .markdown-rendered p:has(+pre), .markdown-rendered .el-p:has(+.el-pre) {break-after:avoid;}
   .markdown-rendered pre code {white-space:inherit;font-size:inherit;}
-  .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;padding:0 .12em;}
+  .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;box-shadow:none;padding:0 .12em;}
   .markdown-rendered mjx-container[display="true"] {overflow:visible;break-inside:avoid;margin:8pt 0;padding:3pt 0;}
-  .markdown-rendered .callout {box-shadow:none;background:transparent;mix-blend-mode:normal;border-color:#bbb;}
+  body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"]),
+  .markdown-rendered .callout {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
   .print .markdown-preview-view .callout-content,
   .markdown-rendered .callout-content {display:block !important;height:auto !important;overflow:visible;}
   .markdown-rendered .callout-title {color:#222;}

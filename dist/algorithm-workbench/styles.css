@@ -1,6 +1,7 @@
 /* GENERATED from src/styles. Edit the source modules, then run npm run build. */
+@media screen {
 /* Shared design source. Only namespaced tokens live here; no app-wide resets. */
-.workspace-leaf-content[data-type="algorithm-workbench"], .aw-view, .aw-figure-modal, .aw-lib, .aw-lib-modal, .workspace-leaf-content[data-type="aw-annotation-center"], .aw-annot-center, .aw-annot-modal {
+:where(body) {
   --ds-font-ui: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --ds-font-mono: "SF Mono", "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --ds-font-academic: "Times New Roman", "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
@@ -92,7 +93,7 @@
   --ds-glass-edge: rgba(var(--ds-ink-rgb),.08);
   --ds-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .025 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
-body.theme-dark .workspace-leaf-content[data-type="algorithm-workbench"], body.theme-dark .aw-view, body.theme-dark .aw-figure-modal, body.theme-dark .aw-lib, body.theme-dark .aw-lib-modal, body.theme-dark .workspace-leaf-content[data-type="aw-annotation-center"], body.theme-dark .aw-annot-center, body.theme-dark .aw-annot-modal {
+:where(body.theme-dark) {
   --ds-tone-accent: 132,146,228;
   --ds-tone-1: 62,168,190;
   --ds-tone-2: 76,166,118;
@@ -141,6 +142,7 @@ body.theme-dark .workspace-leaf-content[data-type="algorithm-workbench"], body.t
   --ds-glass-edge: rgba(255,255,255,.085);
 }
 
+}
 /* Source: src/styles/materials.css */
 /* Material roles: frosted card shell, raised panel, chips and pills. Layout lives in workbench.css. */
 .aw-view {
@@ -183,7 +185,7 @@ body.theme-dark .workspace-leaf-content[data-type="algorithm-workbench"], body.t
 }
 @media (hover:hover) {
   .aw-view :is(.aw-chip,.aw-tab):not(.aw-chip-static):not([aria-pressed="true"]):hover {color:var(--ds-accent);transform:translateY(-1px);}
-  .aw-view .aw-segment-item:not([aria-pressed="true"]):hover {color:var(--ds-text);background:rgba(var(--ds-ink-rgb),.04);}
+  .aw-view .aw-segment-item:not([aria-pressed="true"]):hover {color:var(--ds-text);background:var(--ds-surface-hover);}
   .aw-view :is(.aw-file-row,.aw-day-row):hover:not(:disabled) {background-color:rgba(var(--aw-hue),.06);}
 }
 .aw-view :is(.aw-chip,.aw-tab):active:not(.aw-chip-static) {transform:translateY(1px);}
@@ -357,7 +359,7 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 .aw-view .aw-stat-delta {margin-top:6px;font-family:var(--ds-font-numeric);font-size:11.5px;color:var(--ds-faint);font-variant-numeric:tabular-nums;}
 .aw-view .aw-stat-delta.is-up {color:rgb(var(--ds-tone-2));}
 .aw-view .aw-stat-delta.is-down {color:rgb(var(--ds-tone-4));}
-.aw-view .aw-week-strip {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:22px 0;padding:16px;border:1px solid var(--ds-glass-line);border-radius:14px;background:var(--ds-inset-bg);}
+.aw-view .aw-week-strip {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:22px 0;padding:16px;border:1px solid var(--ds-glass-line);border-radius:14px;background:var(--ds-inset-bg);overflow-x:auto;scrollbar-width:thin;}
 .aw-view button.aw-week-day {display:flex;flex-direction:column;align-items:center;gap:6px;height:auto;padding:8px 4px;border:1px solid transparent;border-radius:10px;background:transparent;box-shadow:none;color:var(--ds-text);cursor:pointer;}
 .aw-view button.aw-week-day:hover:not(:disabled) {border-color:var(--ds-glass-edge);background:var(--ds-paper);}
 .aw-view button.aw-week-day.is-today {border-color:rgba(var(--ds-tone-accent),.35);background:var(--ds-paper);}
@@ -397,6 +399,8 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
   .aw-view .aw-stat:nth-child(2n+1) {border-left:0;padding-left:2px;}
   .aw-view .aw-stat-value strong {font-size:24px;}
   .aw-view .aw-file-path {display:none;}
+  .aw-view .aw-week-strip {grid-template-columns:repeat(7,minmax(46px,1fr));gap:4px;padding:12px 8px;}
+  .aw-view .aw-week-day-val {font-size:10px;}
 }
 /* Existing figure dialog, not document figure styling. */
 .aw-figure-modal {font-family:var(--ds-font-ui);font-size:14px;}
@@ -475,14 +479,14 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-kpi-glow::after {content: "";position: absolute;left: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
 /* The title never truncates: on a narrow card the badge wraps to its own line instead. */
 .aw-view .aw-kpi-head {display: flex;flex-wrap: wrap;align-items: center;gap: 8px 10px;}
-.aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb),.06), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
+.aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px var(--ds-border), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
 .aw-view .aw-kpi-icon svg {width: 17px;height: 17px;stroke-width: 1.9;}
 .aw-view .aw-kpi-label {flex: 1 0 auto;margin: 0;font-size: 14px;font-weight: 600;color: var(--ds-heading);white-space: nowrap;}
-.aw-view .aw-kpi .aw-badge {border: 0;border-radius: 999px;padding: 3px 10px;font-size: 12px;color: var(--ds-heading);background: rgba(255,255,255,.88);box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb),.06);}
+.aw-view .aw-kpi .aw-badge {border: 0;border-radius: 999px;padding: 3px 10px;font-size: 12px;color: var(--ds-heading);background: rgba(255,255,255,.88);box-shadow: 0 0 0 1px var(--ds-border);}
 .aw-view .aw-kpi-value {display: flex;align-items: baseline;gap: 8px;margin-top: auto;padding-top: 20px;white-space: nowrap;}
 .aw-view .aw-kpi-value strong {font-family: var(--ds-font-numeric);font-size: 38px;font-weight: 500;line-height: 1.05;letter-spacing: -.03em;font-variant-numeric: tabular-nums;color: var(--ds-heading);}
 .aw-view .aw-kpi-value .aw-unit {font-size: 13px;color: var(--ds-muted);}
-.aw-view .aw-kpi-foot {display: flex;align-items: baseline;gap: 6px;margin-top: 10px;padding-top: 10px;border-top: 1px dashed rgba(var(--ds-ink-rgb),.1);font-size: 12px;color: var(--ds-muted);}
+.aw-view .aw-kpi-foot {display: flex;align-items: baseline;gap: 6px;margin-top: 10px;padding-top: 10px;border-top: 1px dashed var(--ds-border);font-size: 12px;color: var(--ds-muted);}
 .aw-view .aw-kpi-foot strong {margin-left: auto;font-family: var(--ds-font-numeric);font-size: 14px;font-weight: 600;color: var(--ds-heading);font-variant-numeric: tabular-nums;}
 
 /* Today: two progress bars against the recent daily mean, small counts, one primary action. */
@@ -505,7 +509,7 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-key-bar {display: inline-block;width: 6px;height: 11px;border-radius: 2px 2px 1px 1px;background: rgba(var(--aw-hue, var(--ds-tone-accent)),.3);}
 .aw-view .aw-trend-plot {position: relative;}
 .aw-view .aw-trend {display: block;width: 100%;height: auto;overflow: visible;}
-.aw-view .aw-trend-grid line {stroke: rgba(var(--ds-ink-rgb),.07);stroke-width: 1;}
+.aw-view .aw-trend-grid line {stroke: var(--ds-border);stroke-width: 1;}
 .aw-view .aw-trend-grid text {fill: var(--ds-faint);font-family: var(--ds-font-numeric);font-size: 10px;}
 .aw-view .aw-trend-bars rect {fill: rgba(var(--aw-hue),.22);}
 .aw-view .aw-trend-area {fill: rgba(var(--aw-hue),.1);stroke: none;}
@@ -514,10 +518,10 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-trend-peak-label {fill: var(--ds-heading);font-family: var(--ds-font-numeric);font-size: 11px;font-weight: 600;}
 .aw-view .aw-trend-hit rect {fill: transparent;}
 .aw-view .aw-trend-hit :is(line,circle) {opacity: 0;pointer-events: none;}
-.aw-view .aw-trend-hit line {stroke: rgba(var(--ds-ink-rgb),.25);stroke-width: 1;}
+.aw-view .aw-trend-hit line {stroke: var(--ds-rule);stroke-width: 1;}
 .aw-view .aw-trend-hit circle {fill: var(--ds-paper);stroke: rgb(var(--aw-hue));stroke-width: 2;}
 .aw-view .aw-trend-hit:hover :is(line,circle) {opacity: 1;}
-.aw-view .aw-tip {position: absolute;top: 0;left: calc(var(--aw-x, 0) * 100%);transform: translate(-50%, -6px);display: none;flex-direction: column;gap: 2px;padding: 7px 10px;border-radius: 10px;background: var(--aw-g-panel);box-shadow: 0 0 0 1px var(--aw-g-edge), 0 10px 24px -10px rgba(var(--ds-ink-rgb),.35);font-size: 12px;color: var(--ds-text);white-space: nowrap;pointer-events: none;}
+.aw-view .aw-tip {position: absolute;top: 0;left: calc(var(--aw-x, 0) * 100%);transform: translate(calc(-100% * var(--aw-x, .5)), -6px);display: none;flex-direction: column;gap: 2px;padding: 7px 10px;border-radius: 10px;background: var(--aw-g-panel);box-shadow: 0 0 0 1px var(--aw-g-edge), 0 10px 24px -10px rgba(var(--ds-ink-rgb),.35);font-size: 12px;color: var(--ds-text);white-space: nowrap;pointer-events: none;}
 .aw-view .aw-tip.is-shown {display: flex;}
 .aw-view .aw-tip-date {font-family: var(--ds-font-numeric);font-size: 11px;color: var(--ds-muted);}
 .aw-view .aw-tip-row {display: inline-flex;align-items: center;gap: 6px;font-variant-numeric: tabular-nums;}
@@ -562,9 +566,9 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 .callout[data-callout="figure"].aw-figure-editable {position:relative;}
 /* Live Preview outlines a hovered embed block; around a figure that frame doubles the image's
    own card edge, and the figure has its tool bar for hover. Other callouts keep the frame. */
-.markdown-source-view.mod-cm6 .cm-embed-block:has(> .callout[data-callout="figure"]):hover {box-shadow:none;}
+.markdown-source-view.mod-cm6 .cm-embed-block:has(.callout[data-callout="figure"]):hover {box-shadow:none;}
 /* Sit cleanly inside the figure's top edge (centred by default, aligned with single-image left/right)
-   so it never invades headings above, gets clipped by CM6, or straddles the right edge of narrower figures. */
+   so it never invades headings above, gets clipped by CM6, or overlaps the bottom-corner grips. */
 .aw-figure-bar {
   position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
   border-radius:10px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
@@ -572,7 +576,7 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
   box-shadow:inset 0 1px 0 var(--ds-glass-rim,transparent),0 6px 18px -6px rgba(0,0,0,.25);
   opacity:0;pointer-events:none;transition:opacity 140ms ease;
 }
-.callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:42px;transform:none;}
+.callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:8px;transform:none;}
 .callout[data-callout="figure"][data-callout-metadata="right"] > .aw-figure-bar {left:auto;right:8px;transform:none;}
 .aw-figure-editable:hover > .aw-figure-bar,.aw-figure-resizing > .aw-figure-bar {opacity:1;pointer-events:auto;}
 .aw-figure-bar-label {padding:0 4px 0 7px;font-size:11px;color:var(--ds-faint,var(--text-faint));}
@@ -594,24 +598,27 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
   border:2.5px solid var(--ds-accent,var(--interactive-accent));background:var(--ds-paper,var(--background-primary));
   box-shadow:0 0 0 3px rgba(255,255,255,.7),0 2px 6px rgba(0,0,0,.28);cursor:nwse-resize;opacity:0;transition:opacity 140ms ease,transform 140ms ease;
 }
+body.theme-dark .aw-figure-resize {box-shadow:0 0 0 2px rgba(0,0,0,.65),0 2px 6px rgba(0,0,0,.45);}
 .aw-figure-resize:hover {transform:scale(1.15);}
 .aw-figure-editable .image-embed:hover > :is(.aw-figure-resize,.aw-figure-grip),.aw-figure-resizing .aw-figure-resize {opacity:1;}
+.aw-figure-resizing .aw-figure-grip {opacity:0;pointer-events:none;}
 .aw-figure-resizing img {outline:1.5px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-editable .image-embed[data-aw-width]::after {
   content:attr(data-aw-width);position:absolute;right:30px;bottom:6px;padding:2px 7px;border-radius:6px;
   background:var(--ds-glass-strong,var(--background-primary));color:var(--ds-text,var(--text-normal));
   font:500 11px var(--ds-font-numeric,var(--font-monospace));box-shadow:0 2px 8px rgba(0,0,0,.15);pointer-events:none;white-space:nowrap;
 }
-/* Right-aligned single figures anchor their right edge, so the resize handle sits on the free bottom-left corner. */
+/* Right-aligned single figures anchor their right edge, so the resize handle sits on the free bottom-left corner and the move grip takes bottom-right. */
 .callout[data-callout="figure"][data-callout-metadata="right"] .aw-figure-resize {right:auto;left:8px;cursor:nesw-resize;}
 .callout[data-callout="figure"][data-callout-metadata="right"] .image-embed[data-aw-width]::after {right:auto;left:30px;}
-/* Move grip at the top-left of every image. */
+/* Move grip at the bottom-left of every image so it never collides with the top layout bar. */
 .aw-figure-grip {
-  position:absolute;left:8px;top:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:26px;height:26px;
+  position:absolute;left:8px;bottom:8px;z-index:4;display:flex;align-items:center;justify-content:center;width:26px;height:26px;
   border-radius:8px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
   background:var(--ds-glass-strong,var(--background-primary));color:var(--ds-muted,var(--text-muted));
   box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:grab;opacity:0;transition:opacity 140ms ease;
 }
+.callout[data-callout="figure"][data-callout-metadata="right"] .aw-figure-grip {left:auto;right:8px;}
 .aw-figure-grip svg {width:14px;height:14px;}
 .aw-figure-grip:hover {color:var(--ds-accent,var(--interactive-accent));}
 .aw-figure-moving,.aw-figure-moving * {cursor:grabbing;}
@@ -627,7 +634,7 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
 .aw-figure-outline[hidden] {display:none;}
 .aw-figure-outline-label {
   position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:4px 10px;border-radius:999px;white-space:nowrap;
-  background:var(--ds-accent,var(--interactive-accent));color:#fff;font:600 12px var(--ds-font-ui,var(--font-interface));
+  background:var(--ds-accent,var(--interactive-accent));color:var(--ds-on-accent,#fff);font:600 12px var(--ds-font-ui,var(--font-interface));
   box-shadow:0 6px 16px -6px rgba(0,0,0,.4);
 }
 /* Single-image alignment: the other positions show only their label until the pointer comes
@@ -638,13 +645,13 @@ button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
 .aw-figure-slot-quiet[data-aw-slot="left"] .aw-figure-outline-label {left:16px;transform:none;}
 .aw-figure-slot-quiet[data-aw-slot="right"] .aw-figure-outline-label {left:auto;right:16px;transform:none;}
 .aw-figure-slot-quiet.is-target {border-color:var(--ds-accent,var(--interactive-accent));background:color-mix(in srgb, var(--ds-accent,var(--interactive-accent)) 10%, transparent);}
-.aw-figure-slot-quiet.is-target .aw-figure-outline-label {background:var(--ds-accent,var(--interactive-accent));color:#fff;}
+.aw-figure-slot-quiet.is-target .aw-figure-outline-label {background:var(--ds-accent,var(--interactive-accent));color:var(--ds-on-accent,#fff);}
 /* Resize snap guide: a solid outline at the snapped width. */
 .aw-figure-guide {border-style:solid;border-width:1.5px;background:transparent;}
 .aw-figure-ghost {
   position:fixed;z-index:1000;width:120px;height:auto;max-height:120px;object-fit:contain;pointer-events:none;
-  transform:translate(14px,14px) rotate(-2deg);border-radius:10px;opacity:.9;background:#fff;
-  box-shadow:0 0 0 1px rgba(0,0,0,.08),0 18px 36px -12px rgba(0,0,0,.45);
+  transform:translate(14px,14px) rotate(-2deg);border-radius:10px;opacity:.9;background:var(--ds-paper,var(--background-primary));
+  box-shadow:0 0 0 1px var(--ds-border,rgba(0,0,0,.12)),0 18px 36px -12px rgba(0,0,0,.45);
 }
 @media (prefers-reduced-motion:reduce) {
   .aw-figure-outline,.aw-figure-resize {transition:none;}
@@ -808,10 +815,17 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-ruler-head.is-level-1 {color: var(--ds-muted, var(--text-muted));}
 .aw-ruler-head.is-current {color: var(--ds-accent, var(--ds-heading, var(--text-normal)));font-weight: 550;}
 .aw-ruler-head:hover {color: var(--ds-accent, var(--text-accent));}
-/* The dot's number gives way when the dot sits on a heading's name, or while the dense outline card is open. */
+/* The dot's number gives way when the dot sits on a heading's name, on narrow panes at rest, or while the dense outline card is open. */
 .aw-ruler.is-on-heading:not(.is-compact) .aw-ruler-label,
+.aw-ruler.is-compact:not(.is-dragging) .aw-ruler-label,
 .aw-ruler.is-compact.is-on-heading:is(:hover,.is-dragging) .aw-ruler-label,
 .aw-ruler.is-dense:is(:hover,.is-dragging) .aw-ruler-label {visibility: hidden;}
+.aw-ruler.is-compact.is-dragging .aw-ruler-label {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ds-paper, var(--background-primary));
+  box-shadow: 0 0 0 1px var(--ds-border, rgba(0,0,0,.08)), 0 2px 6px rgba(0,0,0,.12);
+}
 /* Narrow margin (when all headings fit proportionally): headings show over the text as small white cards on hover. */
 .aw-ruler.is-compact .aw-ruler-heads,
 .aw-has-right-margin-annot .aw-ruler .aw-ruler-heads {visibility: hidden;opacity: 0;transition: opacity 160ms ease, visibility 0s 160ms;}
@@ -821,20 +835,23 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-has-right-margin-annot .aw-ruler .aw-ruler-head-text {
   padding: 0 6px;
   border-radius: 5px;
-  background: var(--ds-bg, var(--background-primary));
-  box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb,0,0,0),.07), 0 2px 8px rgba(var(--ds-ink-rgb,0,0,0),.1);
+  background: var(--ds-paper, var(--background-primary));
+  box-shadow: 0 0 0 1px var(--ds-border, rgba(0,0,0,.08)), 0 2px 8px rgba(0,0,0,.12);
+}
+body.theme-dark .aw-ruler.is-compact .aw-ruler-head-text,
+body.theme-dark .aw-has-right-margin-annot .aw-ruler .aw-ruler-head-text {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.45);
 }
 
-/* Dense outline popover: when some headings were omitted for spacing, hovering the ruler opens
-   a scrollable card with every heading kept reachable. An invisible hover bridge on the ruler
-   spans the gap between the ticks and the card so moving the pointer across never drops :hover. */
-.aw-ruler.is-dense:is(:hover,.is-dragging)::before {
+/* Hover bridge on the ruler spans the gap between the ticks and the hover labels / dense outline card so moving the pointer across never drops :hover. */
+.aw-ruler:is(.is-dense,.is-compact):is(:hover,.is-dragging)::before,
+.aw-has-right-margin-annot .aw-ruler:is(:hover,.is-dragging)::before {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
   right: 100%;
-  width: 16px;
+  width: 24px;
 }
 .aw-ruler-panel {
   position: absolute;
@@ -983,6 +1000,10 @@ body .cm-highlight:has(.aw-annot-target) {background-color: transparent;}
 .aw-annot-target.aw-annot-holds {position: relative;}
 /* Short targets of pinned notes stay on one line, so the note's anchor box is one box. */
 .aw-annot-target.aw-annot-keep {white-space: nowrap;}
+/* Obsidian sets overflow: hidden on table cells and overflow-x: auto on callout-content;
+   let inline annotations inside cells and non-table callouts stay visible without clipping or scrollbars. */
+.markdown-rendered :is(td,th):has(.aw-annot),
+.markdown-rendered .callout:not([data-callout="table"]) > .callout-content:has(.aw-annot) {overflow: visible;}
 
 /* The note. */
 .aw-annot {
@@ -1304,8 +1325,24 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
 .aw-ac-dot {flex: none;width: 8px;height: 8px;border-radius: 50%;background: var(--aw-annot-color);}
 .aw-ac-item.aw-annot-c-rainbow .aw-ac-dot {background: conic-gradient(rgb(var(--ds-tone-5,229,96,94)), rgb(var(--ds-tone-amber,184,134,22)), rgb(var(--ds-tone-2,31,148,97)), rgb(var(--ds-tone-accent,52,128,246)), rgb(var(--ds-tone-3,139,108,240)), rgb(var(--ds-tone-5,229,96,94)));}
 .aw-ac-target {flex: 1;min-width: 0;overflow: hidden;text-overflow: ellipsis;white-space: nowrap;font-size: 12.5px;font-weight: 600;color: var(--ds-heading, var(--text-normal));}
-.aw-ac-actions {display: inline-flex;align-items: center;gap: 2px;opacity: 0;transition: opacity 120ms ease;}
-.aw-ac-item:is(:hover,:focus-within) .aw-ac-actions {opacity: 1;}
+.aw-ac-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 14px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, transparent, var(--ds-surface-hover, var(--background-modifier-hover)) 14px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.aw-ac-item.is-active .aw-ac-actions {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--aw-annot-color) 8%, var(--ds-paper, var(--background-primary))) 14px);
+}
+.aw-ac-item:is(:hover,:focus-within) .aw-ac-actions {opacity: 1;pointer-events: auto;}
 .aw-ac .aw-ac-act {
   display: inline-flex;
   align-items: center;
@@ -1346,10 +1383,11 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
   :is(p,li,blockquote,td,th,.callout-content):has(.aw-annot),
   .aw-annot-target {break-inside: avoid;page-break-inside: avoid;}
   .markdown-reading-view .aw-annot .aw-annot-text {filter: none !important;opacity: 1 !important;box-shadow: none !important;background-color: transparent !important;}
+  .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px;}
   /* Margin notes revert to their native 6-direction pinned layout inside A4 margins so nothing clips off-page. */
   .aw-annot-margin-connector {display: none !important;}
   .aw-annot.aw-annot-in-margin .aw-annot-pin .aw-annot-text {
-    left: calc(var(--aw-annot-x) + var(--aw-annot-nudge, 0px)) !important;
+    left: var(--aw-annot-x) !important;
     top: var(--aw-annot-y) !important;
     width: max-content !important;
     max-width: 13.5em !important;
@@ -1605,8 +1643,10 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
 .aw-lib-lightbox-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 276px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 18px;
-  min-height: 440px;
+  height: min(76vh, 680px);
+  min-height: 360px;
   max-height: 76vh;
 }
 .aw-lib-stage {
@@ -1614,7 +1654,8 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 360px;
+  min-height: 0;
+  height: 100%;
   border-radius: 12px;
   background: var(--ds-surface, var(--background-secondary));
   border: 1px solid var(--ds-border, var(--background-modifier-border));
@@ -1678,6 +1719,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   display: flex;
   flex-direction: column;
   gap: 13px;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -1742,8 +1784,8 @@ body.theme-dark .aw-lib-modal .aw-lib-inspect-star {color: rgba(255,255,255,.22)
 .aw-lib-inspect-sub {display: grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap: 6px;}
 .aw-lib-inspect-sub button {height: 28px;padding: 0 8px;font-size: 11.5px;}
 @media (max-width: 720px) {
-  .aw-lib-lightbox-body {grid-template-columns: 1fr;max-height: 82vh;}
-  .aw-lib-stage {min-height: 240px;}
+  .aw-lib-lightbox-body {grid-template-columns: 1fr;grid-template-rows: minmax(220px, 1fr) minmax(0, 1fr);height: min(82vh, 720px);max-height: 82vh;}
+  .aw-lib-stage {min-height: 0;}
 }
 
 /* Tag dialog. */

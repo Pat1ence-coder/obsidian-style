@@ -39,7 +39,7 @@
 }
 @media (hover:hover) {
   .aw-view :is(.aw-chip,.aw-tab):not(.aw-chip-static):not([aria-pressed="true"]):hover {color:var(--ds-accent);transform:translateY(-1px);}
-  .aw-view .aw-segment-item:not([aria-pressed="true"]):hover {color:var(--ds-text);background:rgba(var(--ds-ink-rgb),.04);}
+  .aw-view .aw-segment-item:not([aria-pressed="true"]):hover {color:var(--ds-text);background:var(--ds-surface-hover);}
   .aw-view :is(.aw-file-row,.aw-day-row):hover:not(:disabled) {background-color:rgba(var(--aw-hue),.06);}
 }
 .aw-view :is(.aw-chip,.aw-tab):active:not(.aw-chip-static) {transform:translateY(1px);}

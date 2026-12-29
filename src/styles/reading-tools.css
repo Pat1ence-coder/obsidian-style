@@ -149,10 +149,17 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-ruler-head.is-level-1 {color: var(--ds-muted, var(--text-muted));}
 .aw-ruler-head.is-current {color: var(--ds-accent, var(--ds-heading, var(--text-normal)));font-weight: 550;}
 .aw-ruler-head:hover {color: var(--ds-accent, var(--text-accent));}
-/* The dot's number gives way when the dot sits on a heading's name, or while the dense outline card is open. */
+/* The dot's number gives way when the dot sits on a heading's name, on narrow panes at rest, or while the dense outline card is open. */
 .aw-ruler.is-on-heading:not(.is-compact) .aw-ruler-label,
+.aw-ruler.is-compact:not(.is-dragging) .aw-ruler-label,
 .aw-ruler.is-compact.is-on-heading:is(:hover,.is-dragging) .aw-ruler-label,
 .aw-ruler.is-dense:is(:hover,.is-dragging) .aw-ruler-label {visibility: hidden;}
+.aw-ruler.is-compact.is-dragging .aw-ruler-label {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ds-paper, var(--background-primary));
+  box-shadow: 0 0 0 1px var(--ds-border, rgba(0,0,0,.08)), 0 2px 6px rgba(0,0,0,.12);
+}
 /* Narrow margin (when all headings fit proportionally): headings show over the text as small white cards on hover. */
 .aw-ruler.is-compact .aw-ruler-heads,
 .aw-has-right-margin-annot .aw-ruler .aw-ruler-heads {visibility: hidden;opacity: 0;transition: opacity 160ms ease, visibility 0s 160ms;}
@@ -162,20 +169,23 @@ body.theme-dark .aw-ruler-hmark.is-passed {background: rgba(255,255,255,.52);}
 .aw-has-right-margin-annot .aw-ruler .aw-ruler-head-text {
   padding: 0 6px;
   border-radius: 5px;
-  background: var(--ds-bg, var(--background-primary));
-  box-shadow: 0 0 0 1px rgba(var(--ds-ink-rgb,0,0,0),.07), 0 2px 8px rgba(var(--ds-ink-rgb,0,0,0),.1);
+  background: var(--ds-paper, var(--background-primary));
+  box-shadow: 0 0 0 1px var(--ds-border, rgba(0,0,0,.08)), 0 2px 8px rgba(0,0,0,.12);
+}
+body.theme-dark .aw-ruler.is-compact .aw-ruler-head-text,
+body.theme-dark .aw-has-right-margin-annot .aw-ruler .aw-ruler-head-text {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 4px 12px rgba(0,0,0,.45);
 }
 
-/* Dense outline popover: when some headings were omitted for spacing, hovering the ruler opens
-   a scrollable card with every heading kept reachable. An invisible hover bridge on the ruler
-   spans the gap between the ticks and the card so moving the pointer across never drops :hover. */
-.aw-ruler.is-dense:is(:hover,.is-dragging)::before {
+/* Hover bridge on the ruler spans the gap between the ticks and the hover labels / dense outline card so moving the pointer across never drops :hover. */
+.aw-ruler:is(.is-dense,.is-compact):is(:hover,.is-dragging)::before,
+.aw-has-right-margin-annot .aw-ruler:is(:hover,.is-dragging)::before {
   content: "";
   position: absolute;
   top: 0;
   bottom: 0;
   right: 100%;
-  width: 16px;
+  width: 24px;
 }
 .aw-ruler-panel {
   position: absolute;

@@ -190,24 +190,30 @@ class FigureTools extends Component {
     // Track the dragged edge 1:1: left-aligned grows right (+1x), right-aligned drags bottom-left (-1x),
     // and centred single or grid/mosaic cells grow symmetrically from centre (+2x).
     const scale=!group&&meta==='left'?1:!group&&meta==='right'?-1:2;
-    const start=img.getBoundingClientRect(),x=event.clientX,ratio=start.height/Math.max(1,start.width);
+    const start=img.getBoundingClientRect(),x=event.clientX;
+    const ratio=img.naturalWidth>0&&img.naturalHeight>0?img.naturalHeight/img.naturalWidth:start.height/Math.max(1,start.width);
     // Single images snap to fractions of the text column; grid images are capped by their cell.
     const column=group?null:(figure.querySelector(':scope > .callout-content')?.getBoundingClientRect().width||null);
-    let width=start.width,fraction=null;
-    // While dragging, the embed box follows the image so the dot stays on the image's corner
-    // (images that fill their cell or column otherwise leave the box at full width), and the
-    // screen cap on unsized images is lifted so a snap to 整列 really fills the column.
-    const preview=()=>{img.style.width='';img.style.maxWidth='';embed.style.width='';embed.style.maxWidth='';};
+    let width=start.width,fraction=null,moved=false;
+    // While dragging, the embed box follows the image so the dot stays on the image's corner,
+    // and screen caps (max-width / max-height / object-fit) are lifted only once the pointer
+    // actually moves so a plain click never causes an unsized image to jump in size.
+    const preview=()=>{img.style.width='';img.style.maxWidth='';img.style.maxHeight='';img.style.objectFit='';embed.style.width='';embed.style.maxWidth='';};
     figure.classList.add('aw-figure-resizing');embed.style.width='fit-content';
-    if(column){img.style.maxWidth='100%';embed.style.maxWidth='100%';}
     this.beginGesture(figure.ownerDocument,{
+      target:event.target,pointerId:event.pointerId,
       cleanup:()=>{figure.classList.remove('aw-figure-resizing');delete embed.dataset.awWidth;},
       revert:preview,
     });
     const guide=column?this.outline(figure,'aw-figure-guide',''):null;
     if(guide)guide.hidden=true;
     this.gesture.onMove=move=>{
-      if(Math.abs(move.clientX-x)>=3)this.lastResizeTap=null;
+      if(!moved&&Math.abs(move.clientX-x)<3)return;
+      if(!moved){
+        moved=true;this.lastResizeTap=null;
+        if(column){img.style.maxWidth='100%';embed.style.maxWidth='100%';}
+        img.style.maxHeight='none';img.style.objectFit='initial';
+      }
       const raw=Math.max(MIN_WIDTH,start.width+(move.clientX-x)*scale),snapped=column?snapWidth(raw,column):{width:raw,fraction:null};
       width=Math.min(snapped.width,column||Infinity);fraction=snapped.fraction;
       img.style.width=Math.round(width)+'px';
@@ -223,6 +229,7 @@ class FigureTools extends Component {
     // The preview stays until the note re-renders with the new width; if nothing is written
     // (no real change, or the write fails) the image goes back to how it was.
     this.gesture.onEnd=async()=>{
+      if(!moved){preview();return;}
       const shown=img.getBoundingClientRect().width||width;
       if(Math.abs(shown-start.width)<3){preview();return;}
       const final=Math.min(4096,Math.max(MIN_WIDTH,fraction?Math.round(shown):Math.round(shown/10)*10));
@@ -235,7 +242,7 @@ class FigureTools extends Component {
     // Slots are kept in figure coordinates, so scrolling during the drag doesn't shift them.
     const slots=embeds.map(e=>rectIn(e.getBoundingClientRect(),origin));
     let to=from;
-    this.beginGesture(figure.ownerDocument,{cleanup:this.lift(figure,embed)});
+    this.beginGesture(figure.ownerDocument,{target:event.target,pointerId:event.pointerId,cleanup:this.lift(figure,embed)});
     const slot=this.outline(figure,'aw-figure-slot','放到这里');slot.hidden=true;
     const ghost=this.ghost(embed,event);
     this.gesture.onMove=move=>{
@@ -254,13 +261,13 @@ class FigureTools extends Component {
     const current=figure.dataset.calloutMetadata||'center';
     // A full-width image has nowhere to move: say so instead of offering identical targets.
     if(area.width-box.width<24){
-      this.beginGesture(doc);
+      this.beginGesture(doc,{target:event.target,pointerId:event.pointerId});
       this.place(this.outline(figure,'aw-figure-slot','图片已占满整列，先拖动右下角缩小'),box);
       return;
     }
     const positions=[['left',area.left],['center',area.left+(area.width-box.width)/2],['right',area.left+area.width-box.width]];
     const slots=positions.map(([,left])=>({left,top:box.top,width:box.width,height:box.height}));
-    this.beginGesture(doc,{cleanup:this.lift(figure,embed)});
+    this.beginGesture(doc,{target:event.target,pointerId:event.pointerId,cleanup:this.lift(figure,embed)});
     const outlines=positions.map(([meta],i)=>{
       const o=this.outline(figure,'aw-figure-slot aw-figure-slot-quiet',{left:'左对齐',center:'居中',right:'右对齐'}[meta]);o.dataset.awSlot=meta;
       this.place(o,slots[i]);if(meta===current)o.hidden=true;return o;
@@ -293,24 +300,29 @@ class FigureTools extends Component {
   // One gesture at a time. However it ends, overlays are removed and cleanup() runs;
   // revert() also undoes live previews when the gesture is abandoned instead of completed:
   // Escape, a cancelled pointer (system gesture, touch scroll, pen out of range) or unload.
-  beginGesture(doc,{cleanup=null,revert=null}={}){
+  beginGesture(doc,{cleanup=null,revert=null,target=null,pointerId=null}={}){
     this.endGesture(true);
-    const gesture={doc,overlays:[],cleanup,revert,onMove:null,onEnd:null};
+    const win=doc.defaultView||null;
+    const gesture={doc,win,target,pointerId,overlays:[],cleanup,revert,onMove:null,onEnd:null};
     gesture.move=event=>gesture.onMove?.(event);
     gesture.up=()=>{const done=gesture.onEnd;this.endGesture(false);void done?.();};
     gesture.abort=()=>this.endGesture(true);
     // Escape is consumed here so the editor doesn't also act on it (Vim mode, popovers).
     gesture.key=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();this.endGesture(true);}};
+    if(pointerId!=null)try{target?.setPointerCapture?.(pointerId);}catch{}
     doc.addEventListener('pointermove',gesture.move);doc.addEventListener('pointerup',gesture.up);
     doc.addEventListener('pointercancel',gesture.abort);doc.addEventListener('keydown',gesture.key,true);
+    win?.addEventListener?.('blur',gesture.abort);
     this.gesture=gesture;
   }
   endGesture(cancelled=true){
     const g=this.gesture;
     if(!g)return;
     this.gesture=null;
+    if(g.pointerId!=null)try{g.target?.releasePointerCapture?.(g.pointerId);}catch{}
     g.doc.removeEventListener('pointermove',g.move);g.doc.removeEventListener('pointerup',g.up);
     g.doc.removeEventListener('pointercancel',g.abort);g.doc.removeEventListener('keydown',g.key,true);
+    g.win?.removeEventListener?.('blur',g.abort);
     for(const node of g.overlays)node.remove();
     g.cleanup?.();
     if(cancelled)g.revert?.();
@@ -367,7 +379,7 @@ class FigureTools extends Component {
     }catch(error){new Notice(error?.message||'修改插图失败。');return false;}
   }
   displaySettings(container){
-    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动左上角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
+    new Setting(container).setName('插图编辑工具').setDesc('悬停插图时显示布局工具条；拖动角落圆点调整宽度（单图靠近 1/4、1/3、1/2、2/3、3/4、整列时吸附，双击恢复默认）；拖动底角手柄：多图组移动图片位置，单图移到左、中、右对齐。拖动时会显示目标位置的轮廓，按 Esc 取消。修改直接写回 Markdown。')
       .addToggle(t=>t.setValue(this.enabled()).onChange(v=>{this.plugin.data.settings.figureTools=v;this.plugin.applyAppearanceEverywhere();this.plugin.changed();}));
   }
 }

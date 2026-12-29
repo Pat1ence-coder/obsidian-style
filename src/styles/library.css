@@ -244,8 +244,10 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
 .aw-lib-lightbox-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 276px;
+  grid-template-rows: minmax(0, 1fr);
   gap: 18px;
-  min-height: 440px;
+  height: min(76vh, 680px);
+  min-height: 360px;
   max-height: 76vh;
 }
 .aw-lib-stage {
@@ -253,7 +255,8 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 360px;
+  min-height: 0;
+  height: 100%;
   border-radius: 12px;
   background: var(--ds-surface, var(--background-secondary));
   border: 1px solid var(--ds-border, var(--background-modifier-border));
@@ -317,6 +320,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   display: flex;
   flex-direction: column;
   gap: 13px;
+  min-height: 0;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -381,8 +385,8 @@ body.theme-dark .aw-lib-modal .aw-lib-inspect-star {color: rgba(255,255,255,.22)
 .aw-lib-inspect-sub {display: grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap: 6px;}
 .aw-lib-inspect-sub button {height: 28px;padding: 0 8px;font-size: 11.5px;}
 @media (max-width: 720px) {
-  .aw-lib-lightbox-body {grid-template-columns: 1fr;max-height: 82vh;}
-  .aw-lib-stage {min-height: 240px;}
+  .aw-lib-lightbox-body {grid-template-columns: 1fr;grid-template-rows: minmax(220px, 1fr) minmax(0, 1fr);height: min(82vh, 720px);max-height: 82vh;}
+  .aw-lib-stage {min-height: 0;}
 }
 
 /* Tag dialog. */

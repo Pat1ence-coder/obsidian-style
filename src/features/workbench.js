@@ -180,6 +180,11 @@ class WorkbenchView extends ItemView{
     if(typeof Menu!=='function'){choose(Core.RANGES[(Core.RANGES.indexOf(settings.range)+1)%Core.RANGES.length]);return;}
     const menu=new Menu();
     for(const value of Core.RANGES)menu.addItem(item=>item.setTitle(`最近 ${value} 天`).setChecked(settings.range===value).onClick(()=>choose(value)));
+    if(event?.clientX===0&&event?.clientY===0&&typeof event.currentTarget?.getBoundingClientRect==='function'&&typeof menu.showAtPosition==='function'){
+      const r=event.currentTarget.getBoundingClientRect();
+      menu.showAtPosition({x:Math.round(r.left),y:Math.round(r.bottom+4)});
+      return;
+    }
     menu.showAtMouseEvent(event);
   }
   // A part that redraws itself on refresh() whenever the value read() returns changes.

@@ -40,6 +40,7 @@ body {
   /* A step lighter than core's 2px so the active outline does not outweigh the 1px table frame. */
   --table-selection-border-width: 1.5px;
   --table-row-background-hover: rgba(var(--ds-tone-accent),.035);
+  --table-row-alt-background-hover: var(--table-row-background-hover);
   --table-cell-vertical-alignment: top;
   --table-white-space: normal;
 }
@@ -89,18 +90,19 @@ body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout:not([data
 :is(.markdown-rendered,.markdown-source-view) table :is(th,td)[align="right"] {text-align:right;}
 :is(.markdown-rendered,.markdown-source-view).experiment table {--aw-cell-pad:8px 12px;}
 /* Legacy class remains a three-line academic table, with no competing preset. */
-:is(.markdown-rendered,.markdown-source-view).academia table {width:auto;border-block:2px solid var(--ds-text);}
-:is(.markdown-rendered,.markdown-source-view).academia table :is(th,td) {border:0;background:transparent;}
+:is(.markdown-rendered,.markdown-source-view).academia table {width:auto;border-block:2px solid var(--ds-text);--table-header-background:transparent;}
+:is(.markdown-rendered,.markdown-source-view).academia table :is(th,td),
+:is(.markdown-rendered,.markdown-source-view).academia table thead tr {border:0;background:transparent;}
 :is(.markdown-rendered,.markdown-source-view).academia table thead {border-bottom:1px solid var(--ds-text);}
 :is(.markdown-rendered,.markdown-source-view).wideTable table {min-width:100%;}
 /* Tables take the width their content needs (up to the line), as Obsidian and most themes do;
    a note with cssclasses: wideTable spans the line instead. */
-.markdown-rendered .table-wrapper {max-width:100%;overflow-x:auto;}
+.markdown-rendered :is(.table-wrapper,.el-table) {max-width:100%;overflow-x:auto;scrollbar-width:thin;}
 /* Live Preview: the editable text of a cell sits in .table-cell-wrapper; give it the cell's room.
    Its .table-wrapper hugs the table (fit-content), which already matches reading view's content
-   width; only a wideTable note stretches it across the line. */
+   width; only a wideTable note stretches it across the line without squeezing the add-column button. */
 body .markdown-source-view.mod-cm6 .cm-table-widget :is(th,td) > .table-cell-wrapper {padding:var(--aw-cell-pad);}
-body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {width:100%;}
+body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {min-width:100%;width:fit-content;}
 .markdown-rendered pre {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);border:1px solid var(--ds-border);border-radius:var(--ds-radius-content);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--ds-tone-accent),.035),rgba(var(--ds-tone-accent),0) 60%),var(--ds-code-bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
 .markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}

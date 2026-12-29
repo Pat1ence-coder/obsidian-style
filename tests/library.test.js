@@ -106,7 +106,7 @@ function loadLibrary(){
     app:{vault:{on,getFiles:()=>files,getAbstractFileByPath:p=>files.find(f=>f.path===p)||null,getResourcePath:f=>'app://'+f.path},
       metadataCache:{on,resolvedLinks:{'note.md':{'assets/a.png':1}}},workspace:{getLeavesOfType:()=>[]}}};
   const lib=new mod.exports.Library(plugin);lib.onload();
-  return {lib,plugin,handlers,files,TFile,exports:mod.exports};
+  return {lib,plugin,handlers,files,TFile,MarkdownView:obsidian.MarkdownView,exports:mod.exports};
 }
 test('the index: images with ratings, which are used (the corner picture counts), and their notes',()=>{
   const {lib,plugin,handlers,TFile}=loadLibrary();
@@ -202,4 +202,37 @@ test('dominant colour analysis, seeded roam shuffle, image ingest and editable n
   lib.app.vault.createBinary=async()=>{throw Error('磁盘空间不足');};
   const failed=await lib.ingest([{name:'b.png',type:'image/png',arrayBuffer:async()=>new Uint8Array([1]).buffer}],{folder:'assets'});
   assert.deepEqual(Array.from(failed),[],'write failure caught without unhandled rejection');
+});
+
+test('library probe sets crossOrigin, records empty palettes without looping, skips detached markdown leaves and lets folders collapse',()=>{
+  const {lib,files,TFile,MarkdownView,exports}=loadLibrary();
+  files.push(new TFile('img/empty.png',{size:100}));
+  const seenImgs=[];
+  class FakeImage{
+    constructor(){this.crossOrigin='';this._src='';seenImgs.push(this);}
+    set src(v){this._src=v;this.naturalWidth=32;this.naturalHeight=32;this.onload?.();}
+    get src(){return this._src;}
+  }
+  lib.probe(lib.items(),{defaultView:{Image:FakeImage}},{needColor:true});
+  assert.ok(seenImgs.length>=1);
+  assert.ok(seenImgs.every(img=>img.crossOrigin==='anonymous'),'crossOrigin is set before src so Obsidian app:// images do not taint canvas');
+  assert.equal(lib.palettes.has('img/empty.png'),true,'empty palette is recorded so probe stops re-queueing');
+  const firstCount=seenImgs.length;
+  lib.probe(lib.items(),{defaultView:{Image:FakeImage}},{needColor:true});
+  assert.equal(seenImgs.length,firstCount,'second probe skips already-sampled transparent/empty image');
+
+  // Detached lastMarkdownLeaf is ignored once closed.
+  const closedLeaf={view:Object.assign(new MarkdownView(),{getMode:()=>'source'})};
+  const liveLeaf={view:Object.assign(new MarkdownView(),{getMode:()=>'source'})};
+  lib.lastMarkdownLeaf=closedLeaf;
+  lib.app.workspace.getLeavesOfType=type=>type==='markdown'?[liveLeaf]:[];
+  assert.equal(lib.editableMarkdownLeaf(),liveLeaf,'falls back to a live markdown leaf when lastMarkdownLeaf was closed');
+
+  // Selecting a subfolder expands ancestors, while removing a parent from expanded allows collapsing it.
+  const view=new exports.LibraryView({},lib);
+  view.saveState=()=>{};view.refresh=()=>{};
+  view.setScope('folder','a/b/c');
+  assert.ok(view.expanded.has('a')&&view.expanded.has('a/b'));
+  view.expanded.delete('a');
+  assert.equal(view.expanded.has('a'),false);
 });
