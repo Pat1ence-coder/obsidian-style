@@ -226,7 +226,8 @@ body.theme-dark .aw-ruler-panel {
   opacity: 0;
 }
 .aw-ruler-item {
-  padding: 5px 8px 5px calc(8px + var(--aw-head-indent, 0) * 11px);
+  padding-block: 5px;
+  padding-inline: calc(8px + var(--aw-head-indent, 0) * 11px) 8px;
   border-radius: 7px;
   font: 400 11.5px/1.42 var(--ds-font-ui, var(--font-interface));
   color: var(--ds-muted, var(--text-muted));
@@ -242,6 +243,38 @@ body.theme-dark .aw-ruler-panel {
   background: var(--ds-accent-soft, rgba(52,128,246,.12));
   color: var(--ds-accent, var(--interactive-accent));
   font-weight: 600;
+}
+
+/* Mobile & sidebar markdown leaves keep native scrolling instead of a touch-blocking overlay rail. */
+body.is-mobile .aw-has-ruler .aw-ruler,
+.workspace-split.mod-sidedock .aw-has-ruler .aw-ruler {display: none !important;}
+body.is-mobile .aw-has-ruler :is(.cm-scroller,.markdown-preview-view),
+.workspace-split.mod-sidedock .aw-has-ruler :is(.cm-scroller,.markdown-preview-view) {scrollbar-width: auto;}
+
+/* RTL: mirror the rail to the trailing (left) edge so it stays opposite line starts and collapse chevrons. */
+body.mod-rtl:is(.theme-light,.theme-dark) .aw-ruler {right: auto;left: 10px;}
+body.mod-rtl .aw-ruler-tick,
+body.mod-rtl .aw-ruler-hmark {right: auto;left: 0;}
+body.mod-rtl .aw-ruler-resume {right: auto;left: 2px;}
+body.mod-rtl .aw-ruler-knob {right: auto;left: -3px;}
+body.mod-rtl .aw-ruler-label {right: auto;left: 26px;}
+body.mod-rtl .aw-ruler-heads {right: auto;left: 24px;}
+body.mod-rtl .aw-ruler-head {right: auto;left: 0;}
+body.mod-rtl .aw-ruler-panel {right: auto;left: 26px;}
+body.mod-rtl .aw-ruler:is(.is-dense,.is-compact):is(:hover,.is-dragging)::before,
+body.mod-rtl .aw-has-right-margin-annot .aw-ruler:is(:hover,.is-dragging)::before {right: auto;left: 100%;}
+
+/* Narrow panes (<=600px, where page inset tightens to 20px): keep the rail strictly inside the 20px gutter. */
+@media (max-width: 600px) {
+  body:is(.theme-light,.theme-dark) .aw-ruler {right: 4px;width: 14px;}
+  body.mod-rtl:is(.theme-light,.theme-dark) .aw-ruler {right: auto;left: 4px;}
+  .aw-ruler-hmark.is-level-1 {width: 12px;}
+  .aw-ruler-hmark.is-level-2 {width: 10px;}
+  .aw-ruler-hmark.is-level-3 {width: 8px;}
+  .aw-ruler-hmark.is-current,
+  .aw-ruler-hmark:hover,
+  body.theme-dark .aw-ruler .aw-ruler-hmark.is-current,
+  body.theme-dark .aw-ruler .aw-ruler-hmark:hover {width: 14px;}
 }
 
 body:is(.theme-light,.theme-dark) .aw-decor {

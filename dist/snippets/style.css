@@ -182,6 +182,11 @@ body:is(.theme-light,.theme-dark) {
   --scrollbar-active-thumb-bg: color-mix(in srgb, var(--ds-muted) 42%, transparent);
 }
 /* Chrome: quiet flat bars, borderless status pill, resize handles invisible until hovered. */
+body:is(.theme-light,.theme-dark),
+body.is-mobile:is(.theme-light,.theme-dark) {
+  --tag-background: rgba(var(--ds-tone-amber),.1);
+  --tag-background-hover: rgba(var(--ds-tone-amber),.16);
+}
 body:is(.theme-light,.theme-dark) {
   --titlebar-background: transparent;
   --titlebar-background-focused: transparent;
@@ -232,7 +237,8 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace {background: var(--ds-bg);}
 .workspace .workspace-ribbon:is(.mod-left,.mod-primary),
 .workspace .workspace-ribbon:is(.mod-left,.mod-primary):not(.is-collapsed) {border: 0;border-right-color: transparent;box-shadow: none;}
-.workspace-sidedock-vault-profile {border-top: 0;}
+.workspace-sidedock-vault-profile,
+body:not(.is-mobile) .workspace .workspace-split.mod-sidedock .workspace-sidedock-vault-profile {background-color: transparent;border-top: 0;}
 /* Split resize handles act as drag affordances only; at rest there is no vertical line. */
 .workspace-leaf-resize-handle {border-color: transparent;}
 .workspace-leaf-resize-handle:is(:hover,:active) {border-color: var(--ds-rule);}
@@ -248,7 +254,7 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 }
 .workspace-split.mod-sidedock :is(.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container,.view-content,.workspace-sidedock-vault-profile) {background-color: transparent;}
 .workspace-split.mod-root,
-.workspace-split.mod-root :is(.workspace-tabs,.workspace-tab-container,.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container,.view-header) {
+.workspace-split.mod-root :is(.workspace-tabs,.workspace-tab-container,.workspace-leaf,.workspace-leaf-content,.workspace-tab-header-container) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -256,6 +262,8 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   background: transparent;
   box-shadow: none;
 }
+.workspace-split.mod-root .view-header {background: transparent;border-bottom: 0;box-shadow: none;}
+body:not(.is-mobile) .workspace-split.mod-root .view-header {margin: 0;padding: 0 10px;border: 0;border-radius: 0;height: var(--header-height, 40px);}
 .workspace-split.mod-root .workspace-leaf-content:is([data-type="markdown"],[data-type="algorithm-workbench"],[data-type="aw-library"],[data-type="aw-annotation-center"],[data-type="empty"]) > .view-content,
 .workspace-split.mod-root .workspace-leaf-content[data-type="markdown"] :is(.markdown-reading-view,.markdown-source-view,.markdown-preview-view,.cm-editor,.cm-scroller) {
   background: transparent;
@@ -267,7 +275,6 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
   border-radius: 0;
   box-shadow: none;
 }
-.workspace-split.mod-root .view-header {height: var(--header-height, 40px);padding-inline: 10px;border-bottom: 0;}
 @media (hover: hover) {
   .workspace-split.mod-root .view-header-title-container {opacity: 0;transition: opacity 140ms ease;}
   .workspace-split.mod-root .view-header:is(:hover,:focus-within) .view-header-title-container {opacity: 1;}
@@ -419,6 +426,8 @@ button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible,button.mod-cta:f
 body {
   --file-line-width: var(--ds-page-width);
   --file-margins: var(--ds-page-inset);
+  --file-margins-x: var(--ds-page-inset);
+  --file-margins-y: var(--ds-page-inset);
   --line-height-normal: var(--ds-body-leading);
   --line-height-tight: 1.45;
   --p-spacing: var(--ds-paragraph-gap);
@@ -1333,7 +1342,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"],[data-callout="diagram"]),
   .markdown-rendered .callout:not([data-callout="diagram"]) {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
   .print .markdown-preview-view .callout-content,
-  .markdown-rendered .callout-content {display:block !important;height:auto !important;overflow:visible;}
+  .markdown-rendered .callout-content,
+  :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="table"] > .callout-content {display:block !important;height:auto !important;overflow:visible;}
   .markdown-rendered .callout-title {color:#222;}
   .markdown-rendered img {max-width:100%;}
   .markdown-rendered .callout[data-callout="figure"] img {max-height:190mm;object-fit:contain;}

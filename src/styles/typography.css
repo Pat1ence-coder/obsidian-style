@@ -2,6 +2,8 @@
 body {
   --file-line-width: var(--ds-page-width);
   --file-margins: var(--ds-page-inset);
+  --file-margins-x: var(--ds-page-inset);
+  --file-margins-y: var(--ds-page-inset);
   --line-height-normal: var(--ds-body-leading);
   --line-height-tight: 1.45;
   --p-spacing: var(--ds-paragraph-gap);

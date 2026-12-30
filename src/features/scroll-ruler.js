@@ -178,6 +178,9 @@ class ScrollRuler extends Component{
     panel.addEventListener('pointerleave',()=>{entry.panelHover=false;});
     // scroll does not bubble; capture it from whichever scroller the current mode uses.
     owner.registerDomEvent(host,'scroll',()=>this.schedule(view),{capture:true});
+    owner.registerDomEvent(host,'click',event=>{
+      if(event.target?.closest?.('.heading-collapse-indicator,.collapse-indicator'))this.schedule(view);
+    });
     owner.registerDomEvent(host,'wheel',event=>{if(!inside(el,event.target))this.stopGlide(entry);},{passive:true});
     owner.registerDomEvent(el,'pointerdown',event=>this.drag(view,event));
     owner.registerDomEvent(el,'pointermove',event=>{
@@ -253,6 +256,9 @@ class ScrollRuler extends Component{
     entry.win.clearTimeout?.(entry.memoryTimer);
     entry.memoryTimer=entry.win.setTimeout(()=>{entry.memoryTimer=0;this.flushMemory(entry);},MEMORY_DELAY);
   }
+  flushAllMemory(){
+    for(const entry of this.entries.values())this.flushMemory(entry);
+  }
   flushMemory(entry){
     if(entry.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
     const pending=entry.pendingMemory;entry.pendingMemory=null;
@@ -276,18 +282,20 @@ class ScrollRuler extends Component{
   paintWave(entry,progress=entry.lastProgress){
     if(!entry.ticks.length&&!entry.hmarks.length)return;
     const height=entry.el.getBoundingClientRect().height;
+    const rtl=entry.el.ownerDocument?.body?.classList?.contains?.('mod-rtl');
+    const dir=rtl?1:-1;
     const center=reducedMotion(entry.win)?null:entry.dragging&&Number.isFinite(progress)?progress*height:entry.hoverY;
     const count=entry.ticks.length;
     for(let i=0;i<count;i++){
       const tick=entry.ticks[i],y=count>1?i/(count-1)*height:0;
       const off=center===null||!(height>0)?0:waveOffset(y-center);
-      tick.style.transform=off>=0.25?`translateX(${-off.toFixed(1)}px)`:'';
+      tick.style.transform=off>=0.25?`translateX(${(dir*off).toFixed(1)}px)`:'';
       tick.classList.toggle('is-near',off>=1.5);
     }
     for(const hm of entry.hmarks){
       const f=Number(hm.dataset.fraction);
       const off=center===null||!(height>0)||!Number.isFinite(f)?0:waveOffset(f*height-center);
-      hm.style.transform=off>=0.25?`translateX(${-off.toFixed(1)}px)`:'';
+      hm.style.transform=off>=0.25?`translateX(${(dir*off).toFixed(1)}px)`:'';
     }
   }
   update(view){
@@ -334,11 +342,20 @@ class ScrollRuler extends Component{
     const ui=x=>x===renderer?.header||x===renderer?.footer;
     const text=Array.isArray(sections)?sections.map((x,i)=>i).filter(i=>!ui(sections[i])):[];
     if(height>0&&text.length&&sections.every(x=>Number.isFinite(x?.height))&&text.every(i=>Number.isInteger(sections[i].start?.line)&&Number.isInteger(sections[i].end?.line))){
-      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${sections.length}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
+      const isHidden=x=>x?.shown===false;
+      let sumH=0,cntH=0,hiddenMask='';
+      for(const i of text){
+        const x=sections[i];
+        if(isHidden(x))hiddenMask+='0';
+        else{hiddenMask+='1';if(x.height>0){sumH+=x.height;cntH++;}}
+      }
+      const avgH=cntH>0?sumH/cntH:0;
+      const estH=x=>isHidden(x)?0:(x.height>0?x.height:((x.computed===false||!x.el?.isConnected)&&avgH>0?avgH:0));
+      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${sections.length}:${hiddenMask}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
       if(entry&&entry.sectionSig!==sig){entry.sectionSig=sig;entry.knownStarts.clear();}
       const known=entry?entry.knownStarts:new Map();
       sections.forEach((x,idx)=>{
-        if(x.el?.isConnected&&x.el.offsetParent)known.set(idx,x.el.getBoundingClientRect().top-top);
+        if(!isHidden(x)&&x.el?.isConnected&&x.el.offsetParent)known.set(idx,x.el.getBoundingClientRect().top-top);
       });
       // Next known anchor ahead of each index prevents off-screen height estimates from overshooting.
       const nextAnchor=Array(sections.length).fill(Infinity);
@@ -352,7 +369,7 @@ class ScrollRuler extends Component{
       const starts=sections.map((x,idx)=>{
         if(known.has(idx))y=known.get(idx);
         else if(y>nextAnchor[idx])y=nextAnchor[idx];
-        const at=y;y+=x.height;return at;
+        const at=y;y+=estH(x);return at;
       });
       let j=0;const last=sections[text.at(-1)].end.line;
       return headings.map(h=>{
@@ -368,7 +385,12 @@ class ScrollRuler extends Component{
   margin(entry,s){
     const column=s.querySelector('.cm-sizer, .markdown-preview-sizer');
     if(!column)return 0;
-    const pad=parseFloat(entry.el.ownerDocument.defaultView?.getComputedStyle?.(column)?.paddingRight)||0;
+    const cs=entry.el.ownerDocument.defaultView?.getComputedStyle?.(column);
+    if(entry.el.ownerDocument?.body?.classList?.contains?.('mod-rtl')){
+      const pad=parseFloat(cs?.paddingLeft)||0;
+      return (column.getBoundingClientRect().left+pad)-entry.el.getBoundingClientRect().right;
+    }
+    const pad=parseFloat(cs?.paddingRight)||0;
     return entry.el.getBoundingClientRect().left-(column.getBoundingClientRect().right-pad);
   }
   updateHeadings(view,entry,s,progress,height=entry.el.getBoundingClientRect().height){

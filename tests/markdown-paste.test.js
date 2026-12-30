@@ -48,17 +48,21 @@ test('paste: the plugin takes over only clear source pastes, and only when switc
   const handlers={},plugin={data:{settings:{pasteSource:true}},changed(){},app:{workspace:{on:(name,fn)=>{handlers[name]=fn;return {};}}}};
   const paste=new MarkdownPaste(plugin);paste.onload();
   const run=(types,{files=[],prevented=false}={})=>{
-    let inserted=null;
+    let inserted=null,scrolled=null;
     const evt={defaultPrevented:prevented,preventDefault(){this.defaultPrevented=true;},clipboardData:{files,getData:t=>types[t]??''}};
-    handlers['editor-paste'](evt,{replaceSelection:(t,origin)=>{inserted=t;assert.equal(origin,'input.paste','marked as a paste, like Obsidian\'s own');}});
-    return {taken:evt.defaultPrevented&&!prevented,inserted};
+    handlers['editor-paste'](evt,{
+      replaceSelection:(t,origin)=>{inserted=t;assert.equal(origin,'input.paste','marked as a paste, like Obsidian\'s own');},
+      getCursor:()=>({line:10,ch:0}),
+      scrollIntoView:range=>{scrolled=range;},
+    });
+    return {taken:evt.defaultPrevented&&!prevented,inserted,scrolled:Boolean(scrolled)};
   };
   const table={'text/html':vscodeHTML(TABLE),'text/plain':TABLE.join('\r\n')};
-  assert.deepEqual(run(table),{taken:true,inserted:TABLE.join('\n')});
-  assert.deepEqual(run(table,{files:[{name:'a.png'}]}),{taken:false,inserted:null},'pasted images keep their handling');
-  assert.deepEqual(run({...table,'text/markdown':'x'}),{taken:false,inserted:null},'Obsidian\'s own Markdown flavour wins');
-  assert.deepEqual(run(table,{prevented:true}),{taken:false,inserted:null},'another handler already took it');
-  assert.deepEqual(run({'text/html':'<p>网页</p>','text/plain':'网页'}),{taken:false,inserted:null});
+  assert.deepEqual(run(table),{taken:true,inserted:TABLE.join('\n'),scrolled:true});
+  assert.deepEqual(run(table,{files:[{name:'a.png'}]}),{taken:false,inserted:null,scrolled:false},'pasted images keep their handling');
+  assert.deepEqual(run({...table,'text/markdown':'x'}),{taken:false,inserted:null,scrolled:false},'Obsidian\'s own Markdown flavour wins');
+  assert.deepEqual(run(table,{prevented:true}),{taken:false,inserted:null,scrolled:false},'another handler already took it');
+  assert.deepEqual(run({'text/html':'<p>网页</p>','text/plain':'网页'}),{taken:false,inserted:null,scrolled:false});
   plugin.data.settings.pasteSource=false;
-  assert.deepEqual(run(table),{taken:false,inserted:null},'switched off');
+  assert.deepEqual(run(table),{taken:false,inserted:null,scrolled:false},'switched off');
 });

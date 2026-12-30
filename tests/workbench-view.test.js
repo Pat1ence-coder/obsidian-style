@@ -345,8 +345,8 @@ test('regression guards: keyboard range menu, dark-mode borders, tooltip clamp, 
   assert.match(plugin,/\.aw-view \.aw-trend-grid line \{stroke: var\(--ds-border\);/);
   assert.match(plugin,/\.aw-view \.aw-kpi-foot \{[^}]*border-top: 1px dashed var\(--ds-border\);/);
   assert.match(snippet,/\.callout\[data-callout="diagram"\] \{[^}]*border: 1px solid var\(--ds-border\);/);
-  // Lightbox stage stays bounded inside the modal when zoomed.
-  assert.match(plugin,/\.aw-lib-lightbox-body \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*height: min\(76vh, 680px\);/);
+  // Lightbox stage stays bounded inside the modal when zoomed and within Obsidian's 85vh modal cap.
+  assert.match(plugin,/\.aw-lib-lightbox-body \{[^}]*grid-template-rows: minmax\(0, 1fr\);[^}]*height: min\(76vh, 680px, calc\(85vh - 96px\)\);/);
   // Status bar stays opaque on the window sheet; print resets callouts cleanly even from dark mode.
   assert.match(snippet,/\.status-bar \{[^}]*background: var\(--ds-bg\);/);
   const print=snippet.slice(snippet.lastIndexOf('Source: src/styles/print.css'));
@@ -397,4 +397,18 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(plugin,/\.aw-annot-modal button\.aw-annot-summary-item \{[^}]*white-space: normal;/);
   assert.match(plugin,/\.aw-lib-modal button\.aw-lib-inspect-folder,\s*\.aw-lib-modal button\.aw-lib-inspect-ref \{\s*display: block;/);
   assert.match(plugin,/@media \(prefers-reduced-motion:reduce\) \{\s*\.aw-ruler,[\s\S]*?transition: none !important;/);
+  // 9. Round-4 guards: KPI 780px / Weekly 1100px breakpoints, RTL logical properties, Lightbox 85vh cap, mobile view-header & tag-bg, vault-profile transparency, [!table] print overflow, annotation modal 580px & scroll-ruler narrow/RTL.
+  assert.match(plugin,/@container aw \(max-width:780px\) \{\s*\.aw-view \.aw-bento \{gap: 14px;\}\s*\.aw-view \.aw-bento > \.aw-kpi \{grid-column: span 12;/);
+  assert.match(plugin,/@container aw \(max-width:1100px\) \{\s*\.aw-view \.aw-stats \{grid-template-columns:repeat\(3,minmax\(0,1fr\)\);\}/);
+  assert.match(plugin,/\.aw-view \.aw-kpi-foot strong \{margin-inline-start: auto;/);
+  assert.match(plugin,/\.aw-lib-tools \{margin-inline-start: auto;/);
+  assert.match(plugin,/\.aw-ac-group-count \{flex: none;margin-inline-start: auto;/);
+  assert.match(plugin,/@media \(max-width: 720px\) \{\s*\.aw-lib-lightbox-body \{[^}]*max-height: calc\(85vh - 96px\);/);
+  assert.match(plugin,/@media \(max-width: 580px\) \{\.aw-annot-modal \.aw-annot-pickers \{grid-template-columns: 1fr;\}\}/);
+  assert.match(plugin,/\.aw-ruler-item \{\s*padding-block: 5px;\s*padding-inline: calc\(8px \+ var\(--aw-head-indent, 0\) \* 11px\) 8px;/);
+  assert.match(snippet,/--file-margins-x: var\(--ds-page-inset\);/);
+  assert.match(snippet,/body\.is-mobile:is\(\.theme-light,\.theme-dark\) \{\s*--tag-background: rgba\(var\(--ds-tone-amber\),\.1\);/);
+  assert.match(snippet,/body:not\(\.is-mobile\) \.workspace \.workspace-split\.mod-sidedock \.workspace-sidedock-vault-profile \{background-color: transparent;border-top: 0;\}/);
+  assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-root \.view-header \{margin: 0;padding: 0 10px;/);
+  assert.match(snippet,/\.callout\[data-callout="table"\] > \.callout-content \{display:block !important;height:auto !important;overflow:visible;\}/);
 });

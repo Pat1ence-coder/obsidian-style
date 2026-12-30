@@ -328,16 +328,20 @@ class LibraryView extends ItemView{
     this.emptyEl=this.mainEl.createDiv({cls:'aw-lib-empty'});
     this.moreEl=this.mainEl.createDiv({cls:'aw-lib-more',attr:{'aria-hidden':'true'}});
 
-    // Clipboard image paste & external file drop capture.
-    this.registerDomEvent(doc,'paste',event=>{
-      const active=doc.activeElement;
+    // Clipboard image paste & external file drop capture (re-binds cleanly if leaf moves to a popout window).
+    this.onPaste=event=>{
+      const curDoc=root.ownerDocument;
+      if(root.offsetParent===null)return;
+      const active=curDoc.activeElement;
       const inPane=root.contains(active)||this.app.workspace.activeLeaf===this.leaf;
-      if(!inPane||doc.querySelector('.modal-container'))return;
+      if(!inPane||curDoc.querySelector('.modal-container'))return;
       const imgs=extractImageFiles(event.clipboardData?.items?.length?event.clipboardData.items:event.clipboardData?.files);
       if(!imgs.length)return;
       event.preventDefault();
       void this.ingestHere(imgs);
-    });
+    };
+    this.syncPasteDoc();
+    this.registerEvent(this.app.workspace.on('layout-change',()=>this.syncPasteDoc()));
     const hasExternalFiles=event=>!this.internalDrag&&Array.from(event.dataTransfer?.types||[]).includes('Files');
     this.registerDomEvent(root,'dragover',event=>{
       if(!hasExternalFiles(event))return;
@@ -373,7 +377,16 @@ class LibraryView extends ItemView{
     this.syncControls();
     this.refresh(true);
   }
+  syncPasteDoc(){
+    const doc=this.contentEl?.ownerDocument;
+    if(!doc||!this.onPaste||doc===this.pasteDoc)return;
+    this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
+    this.pasteDoc=doc;
+    doc.addEventListener?.('paste',this.onPaste);
+  }
   async onClose(){
+    this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
+    this.pasteDoc=null;this.onPaste=null;
     window.clearTimeout(this.typingTimer);this.typingTimer=0;
     window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
     this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();

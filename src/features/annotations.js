@@ -6,7 +6,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=require('../core');
 const Format=require('./annotation-format');
 const Center=require('./annotation-center');
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -707,7 +707,7 @@ class Annotations extends Component{
     const noteEl=markEl?.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
     const info=meta?.ctx?.getSectionInfo?.(meta.el);
     if(meta&&info){
-      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&sameSpec(a,meta.spec));
+      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&matchesSpec(a,meta.spec));
       if(inSec[meta.ordinal])return inSec[meta.ordinal];
       if(inSec.length===1)return inSec[0];
     }
@@ -753,21 +753,25 @@ class Annotations extends Component{
       const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
         const info=meta?.ctx?.getSectionInfo?.(meta.el);
-        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&sameSpec(meta.spec,item);
+        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&matchesSpec(item,meta.spec);
       });
       let hit=matching[0]||null;
       if(matching.length>1){
         const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
         const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
-        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&sameSpec(a,item)):[];
+        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&matchesSpec(a,item)):[];
         const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
         if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
       }
-      if(hit&&typeof hit.scrollIntoView==='function'){
-        hit.scrollIntoView({block:'center'});
-        this.pulseTarget(hit);
+      const visibleHit=hit&&(typeof hit.getClientRects!=='function'||hit.getClientRects().length>0)?hit:null;
+      if(visibleHit&&typeof visibleHit.scrollIntoView==='function'){
+        visibleHit.scrollIntoView({block:'center'});
+        this.pulseTarget(visibleHit);
       }else{
-        view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
+        const renderer=view.previewMode?.renderer;
+        if(typeof renderer?.applyScrollDelayed==='function')renderer.applyScrollDelayed(item.lineIndex,{center:true,highlight:true});
+        else if(typeof renderer?.applyScroll==='function')renderer.applyScroll(item.lineIndex,{center:true,highlight:true});
+        else view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
       }
       this.readingCursor.set(view,{filePath:view.file?.path||filePath,lineIndex:item.lineIndex,ch:item.markFrom});
     }
@@ -817,8 +821,10 @@ class Annotations extends Component{
         const match=findNoteAnnotationMatch(raw,item);
         const fromPos=ed.offsetToPos?ed.offsetToPos(match.braceStart):{line:match.hit.lineIndex,ch:match.hit.from};
         const toPos=ed.offsetToPos?ed.offsetToPos(match.docTo):{line:match.hit.lineIndex,ch:match.hit.to};
-        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==replacement){
-          ed.replaceRange(replacement,fromPos,toPos);
+        const lineText=typeof ed.getLine==='function'?ed.getLine(match.hit.lineIndex):'';
+        const adapted=adaptReplacementForLine(lineText,replacement);
+        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==adapted){
+          ed.replaceRange(adapted,fromPos,toPos);
         }
         if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
         this.scheduleCenterSync(true);
@@ -926,12 +932,11 @@ class Annotations extends Component{
       const shownLines=String(info.text??'').split(/\r?\n/);
       const expected=shownLines.slice(info.lineStart,info.lineEnd+1).join('\n');
       await this.app.vault.process(file,data=>{
-        const eol=data.includes('\r\n')?'\r\n':'\n',lines=data.split(eol);
+        const {lines}=splitLines(data);
         const actual=lines.slice(info.lineStart,info.lineEnd+1).join('\n');
         if(actual!==expected)throw Error('笔记内容已变化，请稍后重试。');
         const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement).split('\n');
-        lines.splice(info.lineStart,info.lineEnd-info.lineStart+1,...updated);
-        return lines.join(eol);
+        return spliceLines(data,info.lineStart,info.lineEnd,updated);
       });
       return true;
     }catch(error){new Notice(error?.message||'修改标注失败。');return false;}
@@ -967,7 +972,7 @@ class Annotations extends Component{
     const empty=from.ch===to.ch;
     const items=typeof editor.getValue==='function'
       ?collectNoteAnnotations(editor.getValue()).filter(a=>a.lineIndex===from.line)
-      :findAnnotations(Format.maskVerbatimInLine(editor.getLine(from.line)),0);
+      :(()=>{const line=editor.getLine(from.line);return findAnnotations(Format.maskVerbatimInLine(line),0,line);})();
     const found=items.find(a=>empty?a.markFrom<=from.ch&&from.ch<=a.to:a.markFrom<to.ch&&from.ch<a.to);
     return found?{...found,row:from.line}:null;
   }
@@ -995,7 +1000,8 @@ class Annotations extends Component{
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新选中文字后再试。');
       this.rememberStyle(spec);
-      const out=`${lead}==${target}==${formatAnnotation(spec)}${trail}`;
+      const lineText=from&&typeof editor.getLine==='function'?editor.getLine(from.line):'';
+      const out=`${lead}==${target}==${adaptReplacementForLine(lineText,formatAnnotation(spec))}${trail}`;
       if(from&&to&&typeof editor.replaceRange==='function')editor.replaceRange(out,from,to);
       else editor.replaceSelection(out);
     });
@@ -1009,7 +1015,8 @@ class Annotations extends Component{
     },spec=>{
       check();
       this.rememberStyle(spec);
-      editor.replaceRange(formatAnnotation(spec),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
+      const lineText=typeof editor.getLine==='function'?editor.getLine(at.row):'';
+      editor.replaceRange(adaptReplacementForLine(lineText,formatAnnotation(spec)),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
     });
   }
   quickAdd(editor){
@@ -1021,7 +1028,7 @@ class Annotations extends Component{
       this.openQuickModal(target,at,spec=>{
         if(!intact())return false;
         this.rememberStyle(spec);
-        editor.replaceRange(formatAnnotation(spec),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
+        editor.replaceRange(adaptReplacementForLine(editor.getLine(at.row),formatAnnotation(spec)),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
       });
       return;
     }
@@ -1034,7 +1041,7 @@ class Annotations extends Component{
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;
       this.rememberStyle(spec);
-      editor.replaceRange(`${lead}==${target}==${formatAnnotation(spec)}${trail}`,from,to);
+      editor.replaceRange(`${lead}==${target}==${adaptReplacementForLine(editor.getLine(from.line),formatAnnotation(spec))}${trail}`,from,to);
     });
   }
   openQuickModal(target,spec,submit){new QuickAnnotationModal(this.app,target,spec,submit).open();}

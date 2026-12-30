@@ -929,3 +929,93 @@ test('round-3 guards: multi-backtick spans, multiline comments, callout fences, 
   assert.equal(rf.entry.filePath,'new.md');
   assert.equal(rf.entry.pendingMemory.path,'new.md');
 });
+
+test('round-4 guards: unmasked annotation bodies, table pipe escaping, math/colored targets, mixed EOL, math ~~~ fence, ruler virtualization/folding/flush, and Reading View applyScrollDelayed',async()=>{
+  // 1. Inline code, pure code, inline math, and escaped $ inside {note} stay intact (never blanked).
+  const richDoc=[
+    '行内代码 ==重要概念=={见 `foo` 定义} 与 ==纯代码=={`bar`}',
+    '公式 ==时间复杂度=={上界为 $O(n \\log n)$ 推导} 与 ==价格区间=={\\$5-\\$10}',
+    '$$',
+    '~~~ x = 1',
+    '$$',
+    '之后 ==公式后目标=={不应被吞掉}',
+  ].join('\n');
+  const rich=A.collectNoteAnnotations(richDoc);
+  assert.deepEqual(rich.map(x=>[x.target,x.note]),[
+    ['重要概念','见 `foo` 定义'],
+    ['纯代码','`bar`'],
+    ['时间复杂度','上界为 $O(n \\log n)$ 推导'],
+    ['价格区间','\\$5-\\$10'],
+    ['公式后目标','不应被吞掉'],
+  ]);
+
+  // 2. GFM table escaped "\|" parses cleanly without trailing backslash, and table edits auto-escape "|".
+  const tbl='| 算法 | 说明 |\n| --- | --- |\n| 归并 | ==O(n log n)=={最优\\|红} |';
+  const tblItems=A.collectNoteAnnotations(tbl);
+  assert.equal(tblItems.length,1);
+  assert.equal(tblItems[0].note,'最优');
+  assert.equal(tblItems[0].color,'red');
+  assert.equal(A.replaceSectionAnnotation(tbl,'O(n log n)',{...A.DEFAULTS,note:'最优',color:'red'},0,'{已改|绿}'),
+    '| 算法 | 说明 |\n| --- | --- |\n| 归并 | ==O(n log n)=={已改\\|绿} |');
+
+  // 3. Inline math target ($O(n)$ vs MathJax 𝑂(𝑛)/O(n)), Obsidian 1.15.1 colored highlight (🔵), and escaped \$ in note match in Reading View.
+  assert.equal(A.matchesTarget('$O(n)$','𝑂(𝑛)'),true);
+  assert.equal(A.matchesTarget('$O(n)$','O(n)'),true);
+  assert.equal(A.matchesTarget('🔵蓝标重点','蓝标重点'),true);
+  assert.equal(A.replaceSectionAnnotation('==$O(n)$=={原注}','𝑂(𝑛)',{...A.DEFAULTS,note:'原注'},0,'{改注}'),'==$O(n)$=={改注}');
+  assert.equal(A.replaceSectionAnnotation('==🔵蓝标重点=={原注}','蓝标重点',{...A.DEFAULTS,note:'原注'},0,'{改注}'),'==🔵蓝标重点=={改注}');
+  assert.equal(A.replaceSectionAnnotation('==价格=={\\$5-\\$10}','价格',{...A.DEFAULTS,note:'$5-$10'},0,'{改注}'),'==价格=={改注}');
+
+  // 4. Mixed CRLF/LF section rewrite preserves per-line EOLs without TypeError.
+  const mixed='行0\r\n行1\n行2 ==目标=={旧注}\r\n行3\n';
+  const mixedOut=A.replaceSectionAnnotation(mixed,'目标',{...A.DEFAULTS,note:'旧注'},0,'{新注}');
+  assert.equal(mixedOut,'行0\r\n行1\n行2 ==目标=={新注}\r\n行3\n');
+  assert.equal(A.spliceLines('A\r\nB\nC\r\nD',1,1,['B2']),'A\r\nB2\nC\r\nD');
+
+  // 5. ScrollRuler.fractions estimates unmeasured (height=0) virtualized sections and excludes hidden (shown=false) folded sections.
+  const rf=rulerFixture();
+  const sizer={getBoundingClientRect:()=>({top:0})};
+  const scroller={scrollHeight:1000,scrollTop:0,clientWidth:800,querySelector:()=>sizer,getBoundingClientRect:()=>({top:0})};
+  const view={
+    file:{path:'long.md'},
+    getMode:()=>'preview',
+    previewMode:{renderer:{sections:[
+      {start:{line:0},end:{line:1},height:100,computed:true,shown:true,el:{isConnected:true,offsetParent:{},getBoundingClientRect:()=>({top:0})}},
+      {start:{line:2},end:{line:3},height:100,computed:true,shown:false},
+      {start:{line:4},end:{line:5},height:0,computed:false,shown:true},
+      {start:{line:6},end:{line:7},height:0,computed:false,shown:true},
+    ]}},
+  };
+  const fracs=rf.ruler.fractions(view,scroller,[{line:0,level:1},{line:4,level:2},{line:6,level:2}]);
+  // Section 1 is folded (0px), section 2 starts at 100px (0.1), section 3 starts at 200px (0.2) via mean height 100px.
+  assert.deepEqual(fracs,[0,0.1,0.2]);
+
+  // 6. ScrollRuler.flushAllMemory flushes pending memory on quit/unload.
+  const saved=[];
+  rf.ruler.plugin.saveReading=(p,s)=>saved.push([p,s]);
+  rf.entry.win.setTimeout=()=>77;
+  rf.entry.win.clearTimeout=()=>{};
+  rf.entry.filePath='flush.md';
+  rf.ruler.queueMemory(rf.entry,{p:0.42,at:1});
+  rf.ruler.flushAllMemory();
+  assert.equal(saved.length,1);
+  assert.equal(saved[0][0],'flush.md');
+
+  // 7. Reading View jumpToAnnotation passes {center: true, highlight: true} to previewMode.renderer.applyScrollDelayed.
+  const annMod=loadModule('annotations.js',{obsidian:obsidianStub,'@codemirror/view':{},'@codemirror/language':{}});
+  let scrollCall=null;
+  const rvLeaf={view:{
+    file:{path:'fold.md'},
+    getMode:()=>'preview',
+    contentEl:{querySelectorAll:()=>[]},
+    previewMode:{renderer:{applyScrollDelayed(line,opts){scrollCall={line,opts};}}},
+  }};
+  const jAnn=new annMod.Annotations({
+    app:{workspace:{on(){},getLeavesOfType:()=>[rvLeaf],setActiveLeaf(){},revealLeaf(){}},vault:{}},
+    data:{settings:{}},
+  });
+  await jAnn.jumpToAnnotation('fold.md',{lineIndex:42,markFrom:0,to:10,target:'折叠目标',note:'注',dir:'se',color:'blue',line:'double',highlight:true});
+  assert.equal(scrollCall?.line,42);
+  assert.equal(scrollCall?.opts?.center,true);
+  assert.equal(scrollCall?.opts?.highlight,true);
+});

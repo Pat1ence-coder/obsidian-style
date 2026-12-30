@@ -40,6 +40,8 @@ class MarkdownPaste extends Component{
     evt.preventDefault();
     // Marked as a paste, like Obsidian's own: counted as writing, and its own undo step.
     editor.replaceSelection(text,'input.paste');
+    const cur=editor.getCursor?.('to')||editor.getCursor?.();
+    if(cur&&typeof editor.scrollIntoView==='function')editor.scrollIntoView({from:cur,to:cur});
   }
   displaySettings(container,Setting){
     const s=this.plugin.data.settings;

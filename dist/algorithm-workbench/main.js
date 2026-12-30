@@ -129,8 +129,11 @@ class WorkbenchPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>this.appearanceDocs.delete(win.document)));
     this.addSettingTab(new WorkbenchSettings(this.app,this));
     this.registerEditorExtension(EditorView.updateListener.of(update=>this.trackUpdate(update)));
-    // Quitting closes the window without unloading plugins: save what is still waiting.
-    this.registerEvent(this.app.workspace.on('quit',tasks=>{if(this.saveTimer||this.saving)tasks.add(()=>this.flush());}));
+    // Quitting closes the window without unloading plugins: flush pending reading memory and save.
+    this.registerEvent(this.app.workspace.on('quit',tasks=>{
+      this.scrollRuler?.flushAllMemory?.();
+      if(this.saveTimer||this.saving)tasks.add(()=>this.flush());
+    }));
     for(const event of ['create','modify','delete']) this.registerEvent(this.app.vault.on(event,file=>{
       if(event==='delete'&&file){
         const today=Core.dayKey();
@@ -322,6 +325,7 @@ class WorkbenchPlugin extends Plugin {
   }
   changed(){this.updateStatusBar();this.scheduleSave();this.scheduleRefresh();}
   onunload(){
+    this.scrollRuler?.flushAllMemory?.();
     this.windowGlass?.onunload();
     this.typingMotion?.onunload();
     for(const doc of this.appearanceDocs??[]){
@@ -2362,6 +2366,7 @@ class FigureTools extends Component {
     const owner=this.addChild(new Component());this.documents.set(doc,owner);
     owner.registerDomEvent(doc,'mouseover',event=>this.hover(event));
     owner.registerDomEvent(doc,'pointerdown',event=>this.pointerDown(event),true);
+    owner.registerDomEvent(doc,'click',event=>this.onClick(event));
   }
   // Reading view (and rendered callouts in Live Preview): label captions, hide default "Figure"
   // placeholder on untitled figures, and keep each figure's context for reading-view edits.
@@ -2418,6 +2423,16 @@ class FigureTools extends Component {
       handle.className='aw-figure-resize';handle.title='拖动调整宽度，双击恢复默认';
       embed.append(grip,handle);
     });
+  }
+  onClick(event){
+    // Keyboard Enter/Space and programmatic clicks have detail === 0; mouse clicks are handled on pointerdown.
+    if(!this.enabled()||event.detail!==0)return;
+    const target=event.target?.closest?.('.aw-figure-option');
+    const figure=target?.closest(FIGURE);
+    if(!figure)return;
+    event.preventDefault();event.stopPropagation();
+    const meta=target.dataset.awMeta;
+    if(target.getAttribute('aria-pressed')!=='true')void this.edit(figure,(lines,block)=>Edit.setMeta(lines,block,meta));
   }
   pointerDown(event){
     if(!this.enabled()||event.button!==0)return;
@@ -2634,12 +2649,29 @@ class FigureTools extends Component {
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
-        const eol=data.includes('\r\n')?'\r\n':'\n',lines=data.split(eol),block=Edit.findBlock(lines,line);
+        const lines=[],eols=[];
+        let start=0;
+        for(const m of data.matchAll(/\r\n|\n/g)){
+          lines.push(data.slice(start,m.index));eols.push(m[0]);start=m.index+m[0].length;
+        }
+        lines.push(data.slice(start));
+        const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
+        const block=Edit.findBlock(lines,line);
         const same=block&&block.start===line&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');
         const next=change(lines,block);
         changed=next.length!==lines.length||next.some((l,i)=>l!==lines[i]);
-        return changed?next.join(eol):data;
+        if(!changed)return data;
+        const delta=next.length-lines.length;
+        const updated=next.slice(block.start,block.end+1+delta);
+        const oldCount=block.end-block.start+1;
+        const newEols=updated.length>1?Array(updated.length-1).fill(defaultEol):[];
+        lines.splice(block.start,oldCount,...updated);
+        eols.splice(block.start,Math.max(0,oldCount-1),...newEols);
+        if(eols.length>Math.max(0,lines.length-1))eols.length=Math.max(0,lines.length-1);
+        let out='';
+        for(let i=0;i<lines.length;i++){out+=lines[i];if(i<lines.length-1)out+=eols[i]??defaultEol;}
+        return out;
       });
       return changed;
     }};
@@ -2670,7 +2702,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=__awRequire("core.js");
 const Format=__awRequire("features/annotation-format.js");
 const Center=__awRequire("features/annotation-center.js");
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -3371,7 +3403,7 @@ class Annotations extends Component{
     const noteEl=markEl?.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
     const info=meta?.ctx?.getSectionInfo?.(meta.el);
     if(meta&&info){
-      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&sameSpec(a,meta.spec));
+      const inSec=items.filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,meta.target)&&matchesSpec(a,meta.spec));
       if(inSec[meta.ordinal])return inSec[meta.ordinal];
       if(inSec.length===1)return inSec[0];
     }
@@ -3417,21 +3449,25 @@ class Annotations extends Component{
       const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
         const info=meta?.ctx?.getSectionInfo?.(meta.el);
-        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&sameSpec(meta.spec,item);
+        return meta&&info&&item.lineIndex>=info.lineStart&&item.lineIndex<=info.lineEnd&&matchesTarget(item.target,meta.target)&&matchesSpec(item,meta.spec);
       });
       let hit=matching[0]||null;
       if(matching.length>1){
         const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
         const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
-        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&sameSpec(a,item)):[];
+        const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&matchesSpec(a,item)):[];
         const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
         if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
       }
-      if(hit&&typeof hit.scrollIntoView==='function'){
-        hit.scrollIntoView({block:'center'});
-        this.pulseTarget(hit);
+      const visibleHit=hit&&(typeof hit.getClientRects!=='function'||hit.getClientRects().length>0)?hit:null;
+      if(visibleHit&&typeof visibleHit.scrollIntoView==='function'){
+        visibleHit.scrollIntoView({block:'center'});
+        this.pulseTarget(visibleHit);
       }else{
-        view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
+        const renderer=view.previewMode?.renderer;
+        if(typeof renderer?.applyScrollDelayed==='function')renderer.applyScrollDelayed(item.lineIndex,{center:true,highlight:true});
+        else if(typeof renderer?.applyScroll==='function')renderer.applyScroll(item.lineIndex,{center:true,highlight:true});
+        else view.currentMode?.applyScroll?.(item.lineIndex,{center:true,highlight:true});
       }
       this.readingCursor.set(view,{filePath:view.file?.path||filePath,lineIndex:item.lineIndex,ch:item.markFrom});
     }
@@ -3481,8 +3517,10 @@ class Annotations extends Component{
         const match=findNoteAnnotationMatch(raw,item);
         const fromPos=ed.offsetToPos?ed.offsetToPos(match.braceStart):{line:match.hit.lineIndex,ch:match.hit.from};
         const toPos=ed.offsetToPos?ed.offsetToPos(match.docTo):{line:match.hit.lineIndex,ch:match.hit.to};
-        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==replacement){
-          ed.replaceRange(replacement,fromPos,toPos);
+        const lineText=typeof ed.getLine==='function'?ed.getLine(match.hit.lineIndex):'';
+        const adapted=adaptReplacementForLine(lineText,replacement);
+        if(typeof ed.replaceRange==='function'&&raw.slice(match.braceStart,match.docTo)!==adapted){
+          ed.replaceRange(adapted,fromPos,toPos);
         }
         if(this.vaultReady&&leaf.view.file)void this.updateVaultFile(leaf.view.file,ed.getValue());
         this.scheduleCenterSync(true);
@@ -3590,12 +3628,11 @@ class Annotations extends Component{
       const shownLines=String(info.text??'').split(/\r?\n/);
       const expected=shownLines.slice(info.lineStart,info.lineEnd+1).join('\n');
       await this.app.vault.process(file,data=>{
-        const eol=data.includes('\r\n')?'\r\n':'\n',lines=data.split(eol);
+        const {lines}=splitLines(data);
         const actual=lines.slice(info.lineStart,info.lineEnd+1).join('\n');
         if(actual!==expected)throw Error('笔记内容已变化，请稍后重试。');
         const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement).split('\n');
-        lines.splice(info.lineStart,info.lineEnd-info.lineStart+1,...updated);
-        return lines.join(eol);
+        return spliceLines(data,info.lineStart,info.lineEnd,updated);
       });
       return true;
     }catch(error){new Notice(error?.message||'修改标注失败。');return false;}
@@ -3631,7 +3668,7 @@ class Annotations extends Component{
     const empty=from.ch===to.ch;
     const items=typeof editor.getValue==='function'
       ?collectNoteAnnotations(editor.getValue()).filter(a=>a.lineIndex===from.line)
-      :findAnnotations(Format.maskVerbatimInLine(editor.getLine(from.line)),0);
+      :(()=>{const line=editor.getLine(from.line);return findAnnotations(Format.maskVerbatimInLine(line),0,line);})();
     const found=items.find(a=>empty?a.markFrom<=from.ch&&from.ch<=a.to:a.markFrom<to.ch&&from.ch<a.to);
     return found?{...found,row:from.line}:null;
   }
@@ -3659,7 +3696,8 @@ class Annotations extends Component{
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新选中文字后再试。');
       this.rememberStyle(spec);
-      const out=`${lead}==${target}==${formatAnnotation(spec)}${trail}`;
+      const lineText=from&&typeof editor.getLine==='function'?editor.getLine(from.line):'';
+      const out=`${lead}==${target}==${adaptReplacementForLine(lineText,formatAnnotation(spec))}${trail}`;
       if(from&&to&&typeof editor.replaceRange==='function')editor.replaceRange(out,from,to);
       else editor.replaceSelection(out);
     });
@@ -3673,7 +3711,8 @@ class Annotations extends Component{
     },spec=>{
       check();
       this.rememberStyle(spec);
-      editor.replaceRange(formatAnnotation(spec),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
+      const lineText=typeof editor.getLine==='function'?editor.getLine(at.row):'';
+      editor.replaceRange(adaptReplacementForLine(lineText,formatAnnotation(spec)),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
     });
   }
   quickAdd(editor){
@@ -3685,7 +3724,7 @@ class Annotations extends Component{
       this.openQuickModal(target,at,spec=>{
         if(!intact())return false;
         this.rememberStyle(spec);
-        editor.replaceRange(formatAnnotation(spec),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
+        editor.replaceRange(adaptReplacementForLine(editor.getLine(at.row),formatAnnotation(spec)),{line:at.row,ch:at.from},{line:at.row,ch:at.to});
       });
       return;
     }
@@ -3698,7 +3737,7 @@ class Annotations extends Component{
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;
       this.rememberStyle(spec);
-      editor.replaceRange(`${lead}==${target}==${formatAnnotation(spec)}${trail}`,from,to);
+      editor.replaceRange(`${lead}==${target}==${adaptReplacementForLine(editor.getLine(from.line),formatAnnotation(spec))}${trail}`,from,to);
     });
   }
   openQuickModal(target,spec,submit){new QuickAnnotationModal(this.app,target,spec,submit).open();}
@@ -3765,6 +3804,45 @@ function option(word){
   if(NO_HIGHLIGHT.includes(word))return {highlight:false};
   return null;
 }
+const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
+const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
+const plainNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
+const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
+// Split/rejoin preserving each line's original EOL so mixed CRLF/LF documents stay aligned on rewrite.
+function splitLines(text){
+  const source=String(text||''),lines=[],eols=[];
+  let start=0;
+  for(const m of source.matchAll(/\r\n|\n/g)){
+    lines.push(source.slice(start,m.index));
+    eols.push(m[0]);
+    start=m.index+m[0].length;
+  }
+  lines.push(source.slice(start));
+  return {lines,eols,defaultEol:eols.includes('\r\n')?'\r\n':'\n'};
+}
+function joinLines(lines,eols,defaultEol='\n'){
+  let out='';
+  for(let i=0;i<lines.length;i++){
+    out+=lines[i];
+    if(i<lines.length-1)out+=eols[i]??defaultEol;
+  }
+  return out;
+}
+function spliceLines(text,lineStart,lineEnd,updated){
+  const {lines,eols,defaultEol}=splitLines(text);
+  const oldCount=lineEnd-lineStart+1;
+  const newEols=updated.length>1?Array(updated.length-1).fill(defaultEol):[];
+  lines.splice(lineStart,oldCount,...updated);
+  eols.splice(lineStart,Math.max(0,oldCount-1),...newEols);
+  if(eols.length>Math.max(0,lines.length-1))eols.length=Math.max(0,lines.length-1);
+  return joinLines(lines,eols,defaultEol);
+}
+// In GFM table rows (including inside > [!table] callouts), escape "|" inside "{...}" as "\|"
+// so styled annotations never split table columns.
+function adaptReplacementForLine(line,replacement){
+  if(!replacement||!replacement.includes('|')||!/^\s*(?:>\s*)*\|/.test(String(line||'')))return replacement;
+  return replacement.replace(/(?<!\\)\|/g,'\\|');
+}
 // "note|options" (the text inside the braces) to a full annotation, or null.
 function parseBody(body){
   let note=body,spec={...DEFAULTS};
@@ -3772,9 +3850,12 @@ function parseBody(body){
   if(bar>=0){
     const words=body.slice(bar+1).trim().split(/\s+/).filter(Boolean);
     const options=words.map(option);
-    if(words.length&&options.every(Boolean)){note=body.slice(0,bar);for(const o of options)Object.assign(spec,o);}
+    if(words.length&&options.every(Boolean)){
+      note=body.slice(0,bar>0&&body[bar-1]==='\\'?bar-1:bar);
+      for(const o of options)Object.assign(spec,o);
+    }
   }
-  note=note.trim();
+  note=note.replace(/\\\|/g,'|').trim();
   if(!note||note.length>MAX_NOTE)return null;
   return {...spec,note};
 }
@@ -3782,7 +3863,7 @@ function parseBody(body){
 const BODY='[^{}\\n]{1,120}';
 const NOTE=new RegExp(`^\\{(${BODY})\\}`);
 // Allow single "=" inside ==target== (e.g. equations, query params) while rejecting "==".
-const SOURCE=new RegExp(`==((?:[^=\\n]|=(?!=))+)==\\{(${BODY})\\}`,'g');
+const HIGHLIGHT_OPEN=/==((?:[^=\n]|=(?!=))+)==(?=\{)/g;
 
 // Reading view: the text that follows a rendered <mark>.
 function parseAnnotation(text) {
@@ -3790,15 +3871,25 @@ function parseAnnotation(text) {
   const spec=m&&parseBody(m[1]);
   return spec?{...spec,rest:text.slice(m[0].length)}:null;
 }
-// Live Preview: offsets of every annotation in a stretch of source text. markFrom is the opening
-// ==, targetFrom..targetTo the highlighted words, from..to the braces.
-function findAnnotations(text, offset=0) {
-  const found=[];
-  for(const m of text.matchAll(SOURCE)){
-    const spec=parseBody(m[2]);
+// Live Preview / source scanner: locate ==target== in `text` (which may have code/comments/math
+// masked to spaces) while reading the brace body from unmasked `rawText` so inline code or math
+// inside {note} is preserved intact.
+function findAnnotations(text, offset=0, rawText=text) {
+  const found=[],src=String(rawText??text);
+  let pos=0;
+  HIGHLIGHT_OPEN.lastIndex=0;
+  for(let m;(m=HIGHLIGHT_OPEN.exec(text));){
+    if(m.index<pos)continue;
+    const braceStart=m.index+m[0].length;
+    const brace=NOTE.exec(src.slice(braceStart));
+    if(!brace)continue;
+    const spec=parseBody(brace[1]);
     if(!spec)continue;
     const markFrom=offset+m.index,targetFrom=markFrom+2,targetTo=targetFrom+m[1].length;
-    found.push({...spec,markFrom,targetFrom,targetTo,from:targetTo+2,to:markFrom+m[0].length});
+    const from=targetTo+2,to=from+brace[0].length;
+    found.push({...spec,markFrom,targetFrom,targetTo,from,to});
+    pos=braceStart+brace[0].length;
+    HIGHLIGHT_OPEN.lastIndex=pos;
   }
   return found;
 }
@@ -3877,7 +3968,8 @@ function scanCodeSpans(s,onSpan){
 // Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
 function maskVerbatimInLine(line){
   return scanCodeSpans(line,full=>' '.repeat(full.length))
-    .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$|%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
+    .replace(INLINE_MATH,m=>' '.repeat(m.length))
+    .replace(/%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
 }
 // Mask multi-line Obsidian (%%...%%) and HTML (<!--...-->) comments across lines, preserving offsets.
 function maskLineComments(line,state){
@@ -3929,15 +4021,16 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
       else continue;
     }
     if(!commentState.obs&&!commentState.html){
+      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
+      if(mathBlock)continue;
       const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
       if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
-      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
     }
     if(mathBlock)continue;
     const noCode=scanCodeSpans(raw,full=>' '.repeat(full.length));
     const masked=maskLineComments(noCode,commentState)
-      .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$/g,m=>' '.repeat(m.length));
-    for(const a of findAnnotations(masked,0)){
+      .replace(INLINE_MATH,m=>' '.repeat(m.length));
+    for(const a of findAnnotations(masked,0,raw)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});
     }
   }
@@ -3980,7 +4073,11 @@ function plainTarget(raw){
     .replace(/\u0001(\d+)\u0001/g,(_m,i)=>escapes[Number(i)]??'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
 }
-const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;
+const normalizeTargetForMatch=s=>plainTarget(s)
+  .replace(HIGHLIGHT_EMOJI,'')
+  .replace(/(?<!\\)\$\$((?:\\.|[^$\\])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)(?<!\\)\$/g,(_m,a,b)=>a??b??'')
+  .normalize('NFKC');
+const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target||normalizeTargetForMatch(rawTarget)===normalizeTargetForMatch(target);
 
 // Locate one annotation inside a full Markdown document by matching its recorded target/spec.
 function findNoteAnnotationMatch(markdown,ref){
@@ -4002,19 +4099,23 @@ function findNoteAnnotationMatch(markdown,ref){
 // Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
 function replaceNoteAnnotation(markdown,ref,replacement){
   const source=String(markdown||'');
-  const {braceStart,docTo}=findNoteAnnotationMatch(source,ref);
-  return source.slice(0,braceStart)+replacement+source.slice(docTo);
+  const {hit,braceStart,docTo}=findNoteAnnotationMatch(source,ref);
+  const lineStart=source.lastIndexOf('\n',braceStart)+1,lineEnd=source.indexOf('\n',docTo);
+  const line=source.slice(lineStart,lineEnd<0?source.length:lineEnd);
+  const adapted=adaptReplacementForLine(line,replacement);
+  return source.slice(0,braceStart)+adapted+source.slice(docTo);
 }
 // Rewrite or remove one annotation inside a Markdown section after verifying target and spec match.
 function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement){
-  const eol=sectionText.includes('\r\n')?'\r\n':'\n',lines=sectionText.split(eol);
+  const {lines,eols,defaultEol}=splitLines(sectionText);
   const hits=collectNoteAnnotations(lines.join('\n'),{allowFrontMatter:false})
-    .filter(a=>matchesTarget(a.target,target)&&sameSpec(a,oldSpec));
+    .filter(a=>matchesTarget(a.target,target)&&matchesSpec(a,oldSpec));
   const hit=hits[ordinal]??(hits.length===1?hits[0]:null);
   if(!hit)throw Error('笔记内容已变化，请稍后重试。');
   const line=lines[hit.lineIndex];
-  lines[hit.lineIndex]=line.slice(0,hit.from)+replacement+line.slice(hit.to);
-  return lines.join(eol);
+  const adapted=adaptReplacementForLine(line,replacement);
+  lines[hit.lineIndex]=line.slice(0,hit.from)+adapted+line.slice(hit.to);
+  return joinLines(lines,eols,defaultEol);
 }
 // Next or previous annotation relative to (lineIndex, ch), wrapping cleanly at document ends.
 function findAdjacentAnnotation(items,lineIndex,ch,direction='next'){
@@ -4191,7 +4292,7 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,matchesSpec,splitLines,joinLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
 
 },
 "features/annotation-center.js":(module,exports,__awRequire)=>{
@@ -4679,6 +4780,9 @@ class ScrollRuler extends Component{
     panel.addEventListener('pointerleave',()=>{entry.panelHover=false;});
     // scroll does not bubble; capture it from whichever scroller the current mode uses.
     owner.registerDomEvent(host,'scroll',()=>this.schedule(view),{capture:true});
+    owner.registerDomEvent(host,'click',event=>{
+      if(event.target?.closest?.('.heading-collapse-indicator,.collapse-indicator'))this.schedule(view);
+    });
     owner.registerDomEvent(host,'wheel',event=>{if(!inside(el,event.target))this.stopGlide(entry);},{passive:true});
     owner.registerDomEvent(el,'pointerdown',event=>this.drag(view,event));
     owner.registerDomEvent(el,'pointermove',event=>{
@@ -4754,6 +4858,9 @@ class ScrollRuler extends Component{
     entry.win.clearTimeout?.(entry.memoryTimer);
     entry.memoryTimer=entry.win.setTimeout(()=>{entry.memoryTimer=0;this.flushMemory(entry);},MEMORY_DELAY);
   }
+  flushAllMemory(){
+    for(const entry of this.entries.values())this.flushMemory(entry);
+  }
   flushMemory(entry){
     if(entry.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
     const pending=entry.pendingMemory;entry.pendingMemory=null;
@@ -4777,18 +4884,20 @@ class ScrollRuler extends Component{
   paintWave(entry,progress=entry.lastProgress){
     if(!entry.ticks.length&&!entry.hmarks.length)return;
     const height=entry.el.getBoundingClientRect().height;
+    const rtl=entry.el.ownerDocument?.body?.classList?.contains?.('mod-rtl');
+    const dir=rtl?1:-1;
     const center=reducedMotion(entry.win)?null:entry.dragging&&Number.isFinite(progress)?progress*height:entry.hoverY;
     const count=entry.ticks.length;
     for(let i=0;i<count;i++){
       const tick=entry.ticks[i],y=count>1?i/(count-1)*height:0;
       const off=center===null||!(height>0)?0:waveOffset(y-center);
-      tick.style.transform=off>=0.25?`translateX(${-off.toFixed(1)}px)`:'';
+      tick.style.transform=off>=0.25?`translateX(${(dir*off).toFixed(1)}px)`:'';
       tick.classList.toggle('is-near',off>=1.5);
     }
     for(const hm of entry.hmarks){
       const f=Number(hm.dataset.fraction);
       const off=center===null||!(height>0)||!Number.isFinite(f)?0:waveOffset(f*height-center);
-      hm.style.transform=off>=0.25?`translateX(${-off.toFixed(1)}px)`:'';
+      hm.style.transform=off>=0.25?`translateX(${(dir*off).toFixed(1)}px)`:'';
     }
   }
   update(view){
@@ -4835,11 +4944,20 @@ class ScrollRuler extends Component{
     const ui=x=>x===renderer?.header||x===renderer?.footer;
     const text=Array.isArray(sections)?sections.map((x,i)=>i).filter(i=>!ui(sections[i])):[];
     if(height>0&&text.length&&sections.every(x=>Number.isFinite(x?.height))&&text.every(i=>Number.isInteger(sections[i].start?.line)&&Number.isInteger(sections[i].end?.line))){
-      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${sections.length}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
+      const isHidden=x=>x?.shown===false;
+      let sumH=0,cntH=0,hiddenMask='';
+      for(const i of text){
+        const x=sections[i];
+        if(isHidden(x))hiddenMask+='0';
+        else{hiddenMask+='1';if(x.height>0){sumH+=x.height;cntH++;}}
+      }
+      const avgH=cntH>0?sumH/cntH:0;
+      const estH=x=>isHidden(x)?0:(x.height>0?x.height:((x.computed===false||!x.el?.isConnected)&&avgH>0?avgH:0));
+      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${sections.length}:${hiddenMask}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
       if(entry&&entry.sectionSig!==sig){entry.sectionSig=sig;entry.knownStarts.clear();}
       const known=entry?entry.knownStarts:new Map();
       sections.forEach((x,idx)=>{
-        if(x.el?.isConnected&&x.el.offsetParent)known.set(idx,x.el.getBoundingClientRect().top-top);
+        if(!isHidden(x)&&x.el?.isConnected&&x.el.offsetParent)known.set(idx,x.el.getBoundingClientRect().top-top);
       });
       // Next known anchor ahead of each index prevents off-screen height estimates from overshooting.
       const nextAnchor=Array(sections.length).fill(Infinity);
@@ -4853,7 +4971,7 @@ class ScrollRuler extends Component{
       const starts=sections.map((x,idx)=>{
         if(known.has(idx))y=known.get(idx);
         else if(y>nextAnchor[idx])y=nextAnchor[idx];
-        const at=y;y+=x.height;return at;
+        const at=y;y+=estH(x);return at;
       });
       let j=0;const last=sections[text.at(-1)].end.line;
       return headings.map(h=>{
@@ -4869,7 +4987,12 @@ class ScrollRuler extends Component{
   margin(entry,s){
     const column=s.querySelector('.cm-sizer, .markdown-preview-sizer');
     if(!column)return 0;
-    const pad=parseFloat(entry.el.ownerDocument.defaultView?.getComputedStyle?.(column)?.paddingRight)||0;
+    const cs=entry.el.ownerDocument.defaultView?.getComputedStyle?.(column);
+    if(entry.el.ownerDocument?.body?.classList?.contains?.('mod-rtl')){
+      const pad=parseFloat(cs?.paddingLeft)||0;
+      return (column.getBoundingClientRect().left+pad)-entry.el.getBoundingClientRect().right;
+    }
+    const pad=parseFloat(cs?.paddingRight)||0;
     return entry.el.getBoundingClientRect().left-(column.getBoundingClientRect().right-pad);
   }
   updateHeadings(view,entry,s,progress,height=entry.el.getBoundingClientRect().height){
@@ -5465,16 +5588,20 @@ class LibraryView extends ItemView{
     this.emptyEl=this.mainEl.createDiv({cls:'aw-lib-empty'});
     this.moreEl=this.mainEl.createDiv({cls:'aw-lib-more',attr:{'aria-hidden':'true'}});
 
-    // Clipboard image paste & external file drop capture.
-    this.registerDomEvent(doc,'paste',event=>{
-      const active=doc.activeElement;
+    // Clipboard image paste & external file drop capture (re-binds cleanly if leaf moves to a popout window).
+    this.onPaste=event=>{
+      const curDoc=root.ownerDocument;
+      if(root.offsetParent===null)return;
+      const active=curDoc.activeElement;
       const inPane=root.contains(active)||this.app.workspace.activeLeaf===this.leaf;
-      if(!inPane||doc.querySelector('.modal-container'))return;
+      if(!inPane||curDoc.querySelector('.modal-container'))return;
       const imgs=extractImageFiles(event.clipboardData?.items?.length?event.clipboardData.items:event.clipboardData?.files);
       if(!imgs.length)return;
       event.preventDefault();
       void this.ingestHere(imgs);
-    });
+    };
+    this.syncPasteDoc();
+    this.registerEvent(this.app.workspace.on('layout-change',()=>this.syncPasteDoc()));
     const hasExternalFiles=event=>!this.internalDrag&&Array.from(event.dataTransfer?.types||[]).includes('Files');
     this.registerDomEvent(root,'dragover',event=>{
       if(!hasExternalFiles(event))return;
@@ -5510,7 +5637,16 @@ class LibraryView extends ItemView{
     this.syncControls();
     this.refresh(true);
   }
+  syncPasteDoc(){
+    const doc=this.contentEl?.ownerDocument;
+    if(!doc||!this.onPaste||doc===this.pasteDoc)return;
+    this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
+    this.pasteDoc=doc;
+    doc.addEventListener?.('paste',this.onPaste);
+  }
   async onClose(){
+    this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
+    this.pasteDoc=null;this.onPaste=null;
     window.clearTimeout(this.typingTimer);this.typingTimer=0;
     window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
     this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();
@@ -6081,6 +6217,8 @@ class MarkdownPaste extends Component{
     evt.preventDefault();
     // Marked as a paste, like Obsidian's own: counted as writing, and its own undo step.
     editor.replaceSelection(text,'input.paste');
+    const cur=editor.getCursor?.('to')||editor.getCursor?.();
+    if(cur&&typeof editor.scrollIntoView==='function')editor.scrollIntoView({from:cur,to:cur});
   }
   displaySettings(container,Setting){
     const s=this.plugin.data.settings;

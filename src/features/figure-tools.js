@@ -99,6 +99,7 @@ class FigureTools extends Component {
     const owner=this.addChild(new Component());this.documents.set(doc,owner);
     owner.registerDomEvent(doc,'mouseover',event=>this.hover(event));
     owner.registerDomEvent(doc,'pointerdown',event=>this.pointerDown(event),true);
+    owner.registerDomEvent(doc,'click',event=>this.onClick(event));
   }
   // Reading view (and rendered callouts in Live Preview): label captions, hide default "Figure"
   // placeholder on untitled figures, and keep each figure's context for reading-view edits.
@@ -155,6 +156,16 @@ class FigureTools extends Component {
       handle.className='aw-figure-resize';handle.title='拖动调整宽度，双击恢复默认';
       embed.append(grip,handle);
     });
+  }
+  onClick(event){
+    // Keyboard Enter/Space and programmatic clicks have detail === 0; mouse clicks are handled on pointerdown.
+    if(!this.enabled()||event.detail!==0)return;
+    const target=event.target?.closest?.('.aw-figure-option');
+    const figure=target?.closest(FIGURE);
+    if(!figure)return;
+    event.preventDefault();event.stopPropagation();
+    const meta=target.dataset.awMeta;
+    if(target.getAttribute('aria-pressed')!=='true')void this.edit(figure,(lines,block)=>Edit.setMeta(lines,block,meta));
   }
   pointerDown(event){
     if(!this.enabled()||event.button!==0)return;
@@ -371,12 +382,29 @@ class FigureTools extends Component {
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
-        const eol=data.includes('\r\n')?'\r\n':'\n',lines=data.split(eol),block=Edit.findBlock(lines,line);
+        const lines=[],eols=[];
+        let start=0;
+        for(const m of data.matchAll(/\r\n|\n/g)){
+          lines.push(data.slice(start,m.index));eols.push(m[0]);start=m.index+m[0].length;
+        }
+        lines.push(data.slice(start));
+        const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
+        const block=Edit.findBlock(lines,line);
         const same=block&&block.start===line&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');
         const next=change(lines,block);
         changed=next.length!==lines.length||next.some((l,i)=>l!==lines[i]);
-        return changed?next.join(eol):data;
+        if(!changed)return data;
+        const delta=next.length-lines.length;
+        const updated=next.slice(block.start,block.end+1+delta);
+        const oldCount=block.end-block.start+1;
+        const newEols=updated.length>1?Array(updated.length-1).fill(defaultEol):[];
+        lines.splice(block.start,oldCount,...updated);
+        eols.splice(block.start,Math.max(0,oldCount-1),...newEols);
+        if(eols.length>Math.max(0,lines.length-1))eols.length=Math.max(0,lines.length-1);
+        let out='';
+        for(let i=0;i<lines.length;i++){out+=lines[i];if(i<lines.length-1)out+=eols[i]??defaultEol;}
+        return out;
       });
       return changed;
     }};

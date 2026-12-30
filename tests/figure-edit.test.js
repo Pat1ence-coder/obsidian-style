@@ -403,3 +403,29 @@ test('round-2 figure guards: bracketed alt text, unload DOM cleanup, nested call
   assert.match(figCss,/grid-column:1 !important;grid-row:auto !important;/);
   assert.match(figCss,/\.callout\[data-callout="table"\] > \.callout-content table \{margin-block:0;margin-inline:auto;\}/);
 });
+
+test('round-4 figure guards: mixed CRLF/LF Reading View edit succeeds and preserves per-line EOLs, keyboard :focus-within reveals toolbar',async()=>{
+  const {FigureTools,TFile}=loadTools();
+  let disk='# 标题\r\n\n> [!figure|center] 图 1\n> ![[a.png|300]]\r\n尾行\n';
+  const file=new TFile('mixed.md');
+  const tools=new FigureTools({
+    app:{
+      workspace:{on(){},getLeavesOfType:()=>[{view:{file,containerEl:{contains:()=>true}}}]},
+      vault:{async process(_f,fn){disk=fn(disk);}},
+    },
+    data:{settings:{figureTools:true}},
+  });
+  const fig={closest:()=>null};
+  tools.contexts.set(fig,{getSectionInfo:()=>({lineStart:2,lineEnd:3,text:disk})});
+  const ok=await tools.edit(fig,(lines,block)=>E.setMeta(lines,block,'left'));
+  assert.equal(ok,true);
+  assert.equal(disk,'# 标题\r\n\n> [!figure|left] 图 1\r\n> ![[a.png|300]]\r\n尾行\n');
+
+  const toolsCss=fs.readFileSync(path.join(__dirname,'../src/styles/figure-tools.css'),'utf8');
+  assert.match(toolsCss,/\.aw-figure-editable:focus-within > \.aw-figure-bar/);
+  let kbMeta=null;
+  const sample=['> [!figure|center]','> ![[a.png]]'];
+  tools.edit=(_f,fn)=>{kbMeta=fn(sample,E.findBlock(sample,0))[0];return Promise.resolve(true);};
+  tools.onClick({detail:0,preventDefault(){},stopPropagation(){},target:{closest:sel=>sel==='.aw-figure-option'?{dataset:{awMeta:'right'},getAttribute:()=>'false',closest:()=>fig}:null}});
+  assert.equal(kbMeta,'> [!figure|right]');
+});

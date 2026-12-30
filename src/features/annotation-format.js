@@ -39,6 +39,45 @@ function option(word){
   if(NO_HIGHLIGHT.includes(word))return {highlight:false};
   return null;
 }
+const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
+const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
+const plainNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
+const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
+// Split/rejoin preserving each line's original EOL so mixed CRLF/LF documents stay aligned on rewrite.
+function splitLines(text){
+  const source=String(text||''),lines=[],eols=[];
+  let start=0;
+  for(const m of source.matchAll(/\r\n|\n/g)){
+    lines.push(source.slice(start,m.index));
+    eols.push(m[0]);
+    start=m.index+m[0].length;
+  }
+  lines.push(source.slice(start));
+  return {lines,eols,defaultEol:eols.includes('\r\n')?'\r\n':'\n'};
+}
+function joinLines(lines,eols,defaultEol='\n'){
+  let out='';
+  for(let i=0;i<lines.length;i++){
+    out+=lines[i];
+    if(i<lines.length-1)out+=eols[i]??defaultEol;
+  }
+  return out;
+}
+function spliceLines(text,lineStart,lineEnd,updated){
+  const {lines,eols,defaultEol}=splitLines(text);
+  const oldCount=lineEnd-lineStart+1;
+  const newEols=updated.length>1?Array(updated.length-1).fill(defaultEol):[];
+  lines.splice(lineStart,oldCount,...updated);
+  eols.splice(lineStart,Math.max(0,oldCount-1),...newEols);
+  if(eols.length>Math.max(0,lines.length-1))eols.length=Math.max(0,lines.length-1);
+  return joinLines(lines,eols,defaultEol);
+}
+// In GFM table rows (including inside > [!table] callouts), escape "|" inside "{...}" as "\|"
+// so styled annotations never split table columns.
+function adaptReplacementForLine(line,replacement){
+  if(!replacement||!replacement.includes('|')||!/^\s*(?:>\s*)*\|/.test(String(line||'')))return replacement;
+  return replacement.replace(/(?<!\\)\|/g,'\\|');
+}
 // "note|options" (the text inside the braces) to a full annotation, or null.
 function parseBody(body){
   let note=body,spec={...DEFAULTS};
@@ -46,9 +85,12 @@ function parseBody(body){
   if(bar>=0){
     const words=body.slice(bar+1).trim().split(/\s+/).filter(Boolean);
     const options=words.map(option);
-    if(words.length&&options.every(Boolean)){note=body.slice(0,bar);for(const o of options)Object.assign(spec,o);}
+    if(words.length&&options.every(Boolean)){
+      note=body.slice(0,bar>0&&body[bar-1]==='\\'?bar-1:bar);
+      for(const o of options)Object.assign(spec,o);
+    }
   }
-  note=note.trim();
+  note=note.replace(/\\\|/g,'|').trim();
   if(!note||note.length>MAX_NOTE)return null;
   return {...spec,note};
 }
@@ -56,7 +98,7 @@ function parseBody(body){
 const BODY='[^{}\\n]{1,120}';
 const NOTE=new RegExp(`^\\{(${BODY})\\}`);
 // Allow single "=" inside ==target== (e.g. equations, query params) while rejecting "==".
-const SOURCE=new RegExp(`==((?:[^=\\n]|=(?!=))+)==\\{(${BODY})\\}`,'g');
+const HIGHLIGHT_OPEN=/==((?:[^=\n]|=(?!=))+)==(?=\{)/g;
 
 // Reading view: the text that follows a rendered <mark>.
 function parseAnnotation(text) {
@@ -64,15 +106,25 @@ function parseAnnotation(text) {
   const spec=m&&parseBody(m[1]);
   return spec?{...spec,rest:text.slice(m[0].length)}:null;
 }
-// Live Preview: offsets of every annotation in a stretch of source text. markFrom is the opening
-// ==, targetFrom..targetTo the highlighted words, from..to the braces.
-function findAnnotations(text, offset=0) {
-  const found=[];
-  for(const m of text.matchAll(SOURCE)){
-    const spec=parseBody(m[2]);
+// Live Preview / source scanner: locate ==target== in `text` (which may have code/comments/math
+// masked to spaces) while reading the brace body from unmasked `rawText` so inline code or math
+// inside {note} is preserved intact.
+function findAnnotations(text, offset=0, rawText=text) {
+  const found=[],src=String(rawText??text);
+  let pos=0;
+  HIGHLIGHT_OPEN.lastIndex=0;
+  for(let m;(m=HIGHLIGHT_OPEN.exec(text));){
+    if(m.index<pos)continue;
+    const braceStart=m.index+m[0].length;
+    const brace=NOTE.exec(src.slice(braceStart));
+    if(!brace)continue;
+    const spec=parseBody(brace[1]);
     if(!spec)continue;
     const markFrom=offset+m.index,targetFrom=markFrom+2,targetTo=targetFrom+m[1].length;
-    found.push({...spec,markFrom,targetFrom,targetTo,from:targetTo+2,to:markFrom+m[0].length});
+    const from=targetTo+2,to=from+brace[0].length;
+    found.push({...spec,markFrom,targetFrom,targetTo,from,to});
+    pos=braceStart+brace[0].length;
+    HIGHLIGHT_OPEN.lastIndex=pos;
   }
   return found;
 }
@@ -151,7 +203,8 @@ function scanCodeSpans(s,onSpan){
 // Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
 function maskVerbatimInLine(line){
   return scanCodeSpans(line,full=>' '.repeat(full.length))
-    .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$|%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
+    .replace(INLINE_MATH,m=>' '.repeat(m.length))
+    .replace(/%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
 }
 // Mask multi-line Obsidian (%%...%%) and HTML (<!--...-->) comments across lines, preserving offsets.
 function maskLineComments(line,state){
@@ -203,15 +256,16 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
       else continue;
     }
     if(!commentState.obs&&!commentState.html){
+      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
+      if(mathBlock)continue;
       const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
       if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
-      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
     }
     if(mathBlock)continue;
     const noCode=scanCodeSpans(raw,full=>' '.repeat(full.length));
     const masked=maskLineComments(noCode,commentState)
-      .replace(/\$\$[^$]+?\$\$|\$(?!\s)[^$\n]+?(?<!\s)\$/g,m=>' '.repeat(m.length));
-    for(const a of findAnnotations(masked,0)){
+      .replace(INLINE_MATH,m=>' '.repeat(m.length));
+    for(const a of findAnnotations(masked,0,raw)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});
     }
   }
@@ -254,7 +308,11 @@ function plainTarget(raw){
     .replace(/\u0001(\d+)\u0001/g,(_m,i)=>escapes[Number(i)]??'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
 }
-const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target;
+const normalizeTargetForMatch=s=>plainTarget(s)
+  .replace(HIGHLIGHT_EMOJI,'')
+  .replace(/(?<!\\)\$\$((?:\\.|[^$\\])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)(?<!\\)\$/g,(_m,a,b)=>a??b??'')
+  .normalize('NFKC');
+const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target||normalizeTargetForMatch(rawTarget)===normalizeTargetForMatch(target);
 
 // Locate one annotation inside a full Markdown document by matching its recorded target/spec.
 function findNoteAnnotationMatch(markdown,ref){
@@ -276,19 +334,23 @@ function findNoteAnnotationMatch(markdown,ref){
 // Rewrite or remove one annotation inside a full Markdown document by matching its recorded target/spec.
 function replaceNoteAnnotation(markdown,ref,replacement){
   const source=String(markdown||'');
-  const {braceStart,docTo}=findNoteAnnotationMatch(source,ref);
-  return source.slice(0,braceStart)+replacement+source.slice(docTo);
+  const {hit,braceStart,docTo}=findNoteAnnotationMatch(source,ref);
+  const lineStart=source.lastIndexOf('\n',braceStart)+1,lineEnd=source.indexOf('\n',docTo);
+  const line=source.slice(lineStart,lineEnd<0?source.length:lineEnd);
+  const adapted=adaptReplacementForLine(line,replacement);
+  return source.slice(0,braceStart)+adapted+source.slice(docTo);
 }
 // Rewrite or remove one annotation inside a Markdown section after verifying target and spec match.
 function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement){
-  const eol=sectionText.includes('\r\n')?'\r\n':'\n',lines=sectionText.split(eol);
+  const {lines,eols,defaultEol}=splitLines(sectionText);
   const hits=collectNoteAnnotations(lines.join('\n'),{allowFrontMatter:false})
-    .filter(a=>matchesTarget(a.target,target)&&sameSpec(a,oldSpec));
+    .filter(a=>matchesTarget(a.target,target)&&matchesSpec(a,oldSpec));
   const hit=hits[ordinal]??(hits.length===1?hits[0]:null);
   if(!hit)throw Error('笔记内容已变化，请稍后重试。');
   const line=lines[hit.lineIndex];
-  lines[hit.lineIndex]=line.slice(0,hit.from)+replacement+line.slice(hit.to);
-  return lines.join(eol);
+  const adapted=adaptReplacementForLine(line,replacement);
+  lines[hit.lineIndex]=line.slice(0,hit.from)+adapted+line.slice(hit.to);
+  return joinLines(lines,eols,defaultEol);
 }
 // Next or previous annotation relative to (lineIndex, ch), wrapping cleanly at document ends.
 function findAdjacentAnnotation(items,lineIndex,ch,direction='next'){
@@ -465,4 +527,4 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,matchesSpec,splitLines,joinLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};

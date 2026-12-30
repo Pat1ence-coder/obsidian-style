@@ -127,8 +127,11 @@ class WorkbenchPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('window-close',(_leaf,win)=>this.appearanceDocs.delete(win.document)));
     this.addSettingTab(new WorkbenchSettings(this.app,this));
     this.registerEditorExtension(EditorView.updateListener.of(update=>this.trackUpdate(update)));
-    // Quitting closes the window without unloading plugins: save what is still waiting.
-    this.registerEvent(this.app.workspace.on('quit',tasks=>{if(this.saveTimer||this.saving)tasks.add(()=>this.flush());}));
+    // Quitting closes the window without unloading plugins: flush pending reading memory and save.
+    this.registerEvent(this.app.workspace.on('quit',tasks=>{
+      this.scrollRuler?.flushAllMemory?.();
+      if(this.saveTimer||this.saving)tasks.add(()=>this.flush());
+    }));
     for(const event of ['create','modify','delete']) this.registerEvent(this.app.vault.on(event,file=>{
       if(event==='delete'&&file){
         const today=Core.dayKey();
@@ -320,6 +323,7 @@ class WorkbenchPlugin extends Plugin {
   }
   changed(){this.updateStatusBar();this.scheduleSave();this.scheduleRefresh();}
   onunload(){
+    this.scrollRuler?.flushAllMemory?.();
     this.windowGlass?.onunload();
     this.typingMotion?.onunload();
     for(const doc of this.appearanceDocs??[]){
