@@ -40,13 +40,13 @@
   /* Quiet low-saturation palette: muted indigo UI accent, warm amber reading emphasis,
      and softened companion hues for metrics and callouts. */
   --ds-tone-accent: 72,86,175;
-  --ds-tone-1: 24,142,168;
-  --ds-tone-2: 46,136,92;
-  --ds-tone-3: 126,98,196;
-  --ds-tone-4: 204,108,42;
-  --ds-tone-5: 208,88,86;
-  --ds-tone-neutral: 112,118,132;
-  --ds-tone-amber: 180,83,9;
+  --ds-tone-1: 13,107,128;
+  --ds-tone-2: 28,108,71;
+  --ds-tone-3: 103,75,173;
+  --ds-tone-4: 156,74,18;
+  --ds-tone-5: 172,56,56;
+  --ds-tone-neutral: 85,91,102;
+  --ds-tone-amber: 154,68,8;
   --ds-ink-rgb: 20,24,33;
   --ds-bg: #f5f6f8;
   --ds-paper: #ffffff;
@@ -423,7 +423,12 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 @media (forced-colors:active) {
   .aw-view .aw-segment {border:1px solid ButtonBorder;}
   .aw-view .aw-segment-item[aria-pressed="true"] {border:1px solid Highlight;outline:1px solid Highlight;}
-  .aw-view button.aw-cell {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell,
+  .aw-view .aw-legend i {border:1px solid ButtonBorder;background:Canvas;box-sizing:border-box;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-1 {border-style:dashed;border-color:Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-2 {border-style:solid;border-color:Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-3 {border:2px solid Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-4 {border:1px solid Highlight;background:Highlight;}
   .aw-view button.aw-cell[aria-pressed="true"] {outline:2px solid Highlight;outline-offset:1px;}
   .aw-view .aw-bar,
   .aw-view .aw-week-day-fill {border:1px solid Highlight;background:Highlight;box-sizing:border-box;}
@@ -630,8 +635,10 @@ button.aw-figure-option {
 button.aw-figure-option svg {width:15px;height:15px;}
 button.aw-figure-option:hover {background:var(--background-modifier-hover);color:var(--ds-text,var(--text-normal));}
 button.aw-figure-option[aria-pressed="true"] {background:var(--ds-accent-soft,var(--background-modifier-hover));color:var(--ds-accent,var(--interactive-accent));}
+button.aw-figure-option:focus-visible {box-shadow:none;outline:2px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-bar-rule {width:1px;height:16px;margin:0 3px;background:var(--ds-glass-line,var(--background-modifier-border));}
 button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
+body.mod-rtl button.aw-figure-option.aw-flip svg {transform:none;}
 .aw-figure-editable .image-embed {position:relative;}
 /* Every image: a round handle inside its bottom-right corner (inside, so no container can
    clip it), with the live width beside it. */
@@ -736,7 +743,8 @@ body:is(.theme-light,.theme-dark) .aw-ruler {
   transition: opacity 160ms ease;
 }
 body:is(.theme-light,.theme-dark) .aw-ruler.has-ticks {background: none;}
-body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;z-index: 110;}
+/* Stay above figure/table chrome (5) and isolated PDF embeds (1), but strictly below Find/Replace (30) and popovers (60+). */
+body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;z-index: 25;}
 body:is(.theme-light,.theme-dark) .aw-ruler.is-idle {display: none;}
 
 /* Discrete 2D wave ticks (strictly 2D translateX, no will-change or 3D layers). */
@@ -1048,6 +1056,11 @@ body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 0 !
   body.aw-smooth-caret .cm-editor.aw-caret-active .cm-content {caret-color: auto !important;}
   body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 1 !important;}
 }
+@media (forced-colors: active) {
+  .aw-caret {display: none !important;transition: none !important;animation: none !important;}
+  body.aw-smooth-caret .cm-editor.aw-caret-active .cm-content {caret-color: auto !important;}
+  body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 1 !important;}
+}
 @media print {
   .aw-caret {display: none !important;}
 }
@@ -1282,6 +1295,7 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
     line-height: 1.38;
     padding: 4px 8px;
     border-radius: 7px;
+    text-align: left;
     border-left: 2px solid color-mix(in srgb, var(--aw-annot-color) 55%, transparent);
   }
   .aw-annot.aw-annot-in-margin:not(.aw-annot-c-rainbow) .aw-annot-pin .aw-annot-text {
@@ -1829,8 +1843,9 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   cursor: pointer;
 }
 .aw-lib-modal .aw-lib-nav:hover {border-color: var(--ds-accent, var(--interactive-accent));color: var(--ds-accent, var(--interactive-accent));}
-.aw-lib-modal .aw-lib-nav.is-prev {left: 12px;}
-.aw-lib-modal .aw-lib-nav.is-next {right: 12px;}
+.aw-lib-modal .aw-lib-nav:focus-visible {outline: 2px solid var(--ds-accent, var(--interactive-accent));outline-offset: 2px;}
+.aw-lib-modal .aw-lib-nav.is-prev {inset-inline-start: 12px;}
+.aw-lib-modal .aw-lib-nav.is-next {inset-inline-end: 12px;}
 .aw-lib-modal .aw-lib-nav svg {width: 18px;height: 18px;}
 .aw-lib-stage-counter {
   position: absolute;

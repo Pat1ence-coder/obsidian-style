@@ -42,7 +42,6 @@ function option(word){
   return null;
 }
 const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
-const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
 const stripMathSyntax=s=>String(s||'')
   .replace(/(?<!\\)\$\$((?:\\.|[^$\\])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)(?<!\\)\$/g,(_m,a,b)=>(a??b??'')
     .replace(/\\([a-zA-Z]+|[\\`*_{}[\]()#+\-.!~|$])/g,'$1')
@@ -220,10 +219,18 @@ function scanCodeSpans(s,onSpan){
   }
   return out;
 }
-// Mask inline code spans and Obsidian (%%...%%) / HTML (<!--...-->) comments in one left-to-right
-// pass, preserving character offsets: backticks inside active comments never swallow --> / %%,
-// comment markers inside backtick code spans never open a comment, and escaped \` stays literal.
-function maskLineCodeAndComments(line,state){
+function countUnescapedDoubleDollar(s){
+  let count=0;
+  for(let i=0;i+1<s.length;i++){
+    if(s[i]==='$'&&s[i+1]==='$'&&!isEscaped(s,i)){count++;i++;}
+  }
+  return count;
+}
+const hasUnescapedDoubleDollar=s=>countUnescapedDoubleDollar(s)>0;
+// Mask inline code spans, inline math ($...$ / $$...$$), and Obsidian (%%...%%) / HTML (<!--...-->)
+// comments in one left-to-right pass, preserving character offsets: backticks inside math or active
+// comments never pair across spans, and escaped \` or \$ stays literal.
+function maskLineCodeAndComments(line,state,contentStart=0,meta=null){
   let i=0,out='';
   while(i<line.length){
     if(state.obs){
@@ -245,22 +252,47 @@ function maskLineCodeAndComments(line,state){
         if(m===n){found=j;break;}
         j+=m;
       }
+      if(meta&&i>=contentStart)meta.hasContent=true;
       if(found>=0){out+=' '.repeat(found+n-i);i=found+n;continue;}
       out+=line.slice(i,i+n);i+=n;continue;
     }
+    if(line[i]==='$'&&!isEscaped(line,i)){
+      if(meta&&i>=contentStart)meta.hasContent=true;
+      if(line[i+1]==='$'){
+        let j=i+2,found=-1;
+        while(j+1<line.length){
+          if(line[j]==='$'&&line[j+1]==='$'&&!isEscaped(line,j)){found=j;break;}
+          j++;
+        }
+        if(found>i+2){out+=' '.repeat(found+2-i);i=found+2;continue;}
+        out+='$$';i+=2;continue;
+      }
+      if(i+1<line.length&&!/\s/.test(line[i+1])){
+        let j=i+1,found=-1;
+        while(j<line.length){
+          if(line[j]==='$'&&!isEscaped(line,j)){
+            if(!/\s/.test(line[j-1]))found=j;
+            break;
+          }
+          j++;
+        }
+        if(found>=0){out+=' '.repeat(found+1-i);i=found+1;continue;}
+      }
+      out+='$';i++;continue;
+    }
     if(line.startsWith('%%',i)){out+='  ';i+=2;state.obs=true;continue;}
     if(line.startsWith('<!--',i)){out+='    ';i+=4;state.html=true;continue;}
+    if(meta&&i>=contentStart&&!/\s/.test(line[i]))meta.hasContent=true;
     out+=line[i++];
   }
   return out;
 }
 // Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
 function maskVerbatimInLine(line){
-  return maskLineCodeAndComments(String(line||''),{obs:false,html:false})
-    .replace(INLINE_MATH,m=>' '.repeat(m.length));
+  return maskLineCodeAndComments(String(line||''),{obs:false,html:false});
 }
 function stripBlockquote(raw){
-  let s=String(raw||''),depth=0;
+  let s=String(raw||''),depth=0,prefixLen=0;
   while(true){
     const m=/^[ \t]{0,3}>/.exec(s);
     if(!m)break;
@@ -268,12 +300,13 @@ function stripBlockquote(raw){
     for(let i=0;i<m[0].length-1;i++)cols+=s[i]==='\t'?(4-(cols%4)):1;
     if(cols>=4)break;
     depth++;
+    prefixLen+=m[0].length;
     let rest=s.slice(m[0].length);
-    if(rest[0]===' ')rest=rest.slice(1);
-    else if(rest[0]==='\t')rest='   '+rest.slice(1);
+    if(rest[0]===' '){rest=rest.slice(1);prefixLen+=1;}
+    else if(rest[0]==='\t'){rest='   '+rest.slice(1);prefixLen+=1;}
     s=rest;
   }
-  return {depth,body:s};
+  return {depth,body:s,prefixLen};
 }
 function leadingIndent(s){
   let cols=0,idx=0;
@@ -295,69 +328,94 @@ function createBlockState(){
 }
 // Advance Markdown block/comment state by one line. Returns the equal-length masked line when
 // annotations are allowed on this line, or null when the line is inside verbatim block syntax.
-function stepBlockLine(state,raw){
-  const {depth:quoteDepth,body}=stripBlockquote(raw);
+function stepBlockLine(state,raw,{mask=true}={}){
+  const {depth:quoteDepth,body,prefixLen}=stripBlockquote(raw);
+  if(state.fence){
+    if(quoteDepth<state.fence.quotes){
+      state.fence=null;
+      state.inParagraph=false;
+      state.listIndents.length=0;
+      state.prevQuoteDepth=quoteDepth;
+    }else{
+      if(quoteDepth===state.fence.quotes){
+        const {cols:indent,idx}=leadingIndent(body);
+        const tail=body.slice(idx);
+        let k=0;while(k<tail.length&&tail[k]===state.fence.char)k++;
+        if(indent-state.fence.baseIndent<4&&k>=state.fence.len&&!tail.slice(k).trim()){
+          state.fence=null;state.inParagraph=false;return null;
+        }
+      }
+      return null;
+    }
+  }
   if(quoteDepth!==state.prevQuoteDepth){
     state.inParagraph=false;
     state.listIndents.length=0;
     state.prevQuoteDepth=quoteDepth;
   }
-  if(state.fence){
-    if(quoteDepth<state.fence.quotes){state.fence=null;}
-    else{
-      const {cols:indent,idx}=leadingIndent(body);
-      const base=state.listIndents.length?state.listIndents[state.listIndents.length-1]:0;
-      const tail=body.slice(idx);
-      let k=0;while(k<tail.length&&tail[k]===state.fence.char)k++;
-      if(indent-base<4&&k>=state.fence.len&&!tail.slice(k).trim()){state.fence=null;state.inParagraph=false;return null;}
-      return null;
-    }
-  }
   if(state.mathBlock){
     if(quoteDepth<state.mathBlock.quotes){state.mathBlock=null;}
     else{
       const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
-      if(/(?<!\\)\$\$/.test(bodyNoCode)){state.mathBlock=null;state.inParagraph=false;}
+      if(hasUnescapedDoubleDollar(bodyNoCode)){state.mathBlock=null;state.inParagraph=false;}
       return null;
     }
   }
-  if(!state.commentState.obs&&!state.commentState.html){
+  const wasInComment=state.commentState.obs||state.commentState.html;
+  if(!wasInComment){
     if(!body.trim()){state.inParagraph=false;return null;}
     const {cols:indent,idx}=leadingIndent(body);
-    if(!state.inParagraph){
+    const rest=body.slice(idx);
+    const isHeading=/^#{1,6}(?:\s|$)/.test(rest);
+    const isHr=/^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(rest);
+    const isTable=rest.startsWith('|');
+    const fenceOpen=/^(`{3,}|~{3,})(.*)$/.exec(rest);
+    const isFenceOpen=Boolean(fenceOpen&&!(fenceOpen[1][0]==='`'&&fenceOpen[2].includes('`')));
+    const isMathCandidate=rest.startsWith('$$');
+    const markerCols=isHr?null:listMarkerContentCols(body,indent,idx);
+    const isList=markerCols!==null;
+    if(!state.inParagraph||isHeading||isHr||isTable||isFenceOpen||isMathCandidate||isList){
       while(state.listIndents.length&&state.listIndents[state.listIndents.length-1]>indent)state.listIndents.pop();
     }
     const baseIndent=state.listIndents.length?state.listIndents[state.listIndents.length-1]:0;
     const effIndent=indent-baseIndent;
     // Indented code blocks take precedence over $$ math and fenced code openers.
     if(!state.inParagraph&&effIndent>=4)return null;
-    const rest=body.slice(idx);
-    if(effIndent<4&&rest.startsWith('$$')){
+    if(effIndent<4&&isMathCandidate){
       const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
-      const dollarPairs=(bodyNoCode.match(/(?<!\\)\$\$/g)||[]).length;
-      if(dollarPairs%2===1){state.mathBlock={quotes:quoteDepth};state.inParagraph=false;return null;}
+      if(countUnescapedDoubleDollar(bodyNoCode)%2===1){state.mathBlock={quotes:quoteDepth};state.inParagraph=false;return null;}
     }
-    if(effIndent<4){
-      const open=/^(`{3,}|~{3,})(.*)$/.exec(rest);
-      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){
-        state.fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};
+    if(effIndent<4&&isFenceOpen){
+      state.fence={char:fenceOpen[1][0],len:fenceOpen[1].length,quotes:quoteDepth,baseIndent};
+      state.inParagraph=false;
+      return null;
+    }
+    if(isList){
+      state.listIndents.push(markerCols);
+      const afterMarker=rest.replace(/^(?:[-*+]|\d+[.)])[ \t]+/,'');
+      const mFence=/^(`{3,}|~{3,})(.*)$/.exec(afterMarker);
+      if(mFence&&!(mFence[1][0]==='`'&&mFence[2].includes('`'))){
+        state.fence={char:mFence[1][0],len:mFence[1].length,quotes:quoteDepth,baseIndent:markerCols};
         state.inParagraph=false;
         return null;
       }
-    }
-    const markerCols=listMarkerContentCols(body,indent,idx);
-    if(markerCols!==null){
-      while(state.listIndents.length&&state.listIndents[state.listIndents.length-1]>indent)state.listIndents.pop();
-      state.listIndents.push(markerCols);
+      if(afterMarker.startsWith('$$')){
+        const afterNoCode=scanCodeSpans(afterMarker,full=>' '.repeat(full.length));
+        if(countUnescapedDoubleDollar(afterNoCode)%2===1){state.mathBlock={quotes:quoteDepth};state.inParagraph=false;return null;}
+      }
       state.inParagraph=true;
-    }else if(/^(?:#{1,6}(?:\s|$)|\||(?:[-*_]\s*){3,}$)/.test(rest)){
+    }else if(isHeading||isHr||isTable){
       state.inParagraph=false;
     }else{
       state.inParagraph=true;
     }
   }
-  return maskLineCodeAndComments(raw,state.commentState)
-    .replace(INLINE_MATH,m=>' '.repeat(m.length));
+  if(!mask&&!wasInComment&&!raw.includes('%%')&&!raw.includes('<!--'))return '';
+  const meta={hasContent:false};
+  const masked=maskLineCodeAndComments(raw,state.commentState,prefixLen,meta);
+  if(!meta.hasContent)state.inParagraph=false;
+  else if(wasInComment&&!state.commentState.obs&&!state.commentState.html)state.inParagraph=true;
+  return masked;
 }
 // Scan a Markdown document (or section), skipping YAML front matter, fenced & 4-space indented code
 // (including inside blockquotes/callouts), $$ math blocks (standalone or with opening content),
@@ -406,9 +464,9 @@ function collectDocRangeAnnotations(doc,ranges){
   const state=createBlockState(),seen=new Map();
   for(let n=startLine;n<=maxLine&&n<=doc.lines;n++){
     const lineObj=doc.line(n),raw=lineObj.text;
-    const masked=stepBlockLine(state,raw);
-    if(masked===null)continue;
-    if(!lineSpans.some(([a,b])=>n>=a&&n<=b))continue;
+    const visible=lineSpans.some(([a,b])=>n>=a&&n<=b);
+    const masked=stepBlockLine(state,raw,{mask:visible});
+    if(!visible||masked===null)continue;
     for(const a of findAnnotations(masked,lineObj.from,raw))seen.set(a.from,a);
   }
   return [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom);

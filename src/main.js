@@ -130,7 +130,7 @@ class WorkbenchPlugin extends Plugin {
     // Quitting closes the window without unloading plugins: flush pending reading memory and save.
     this.registerEvent(this.app.workspace.on('quit',tasks=>{
       this.scrollRuler?.flushAllMemory?.();
-      if(this.saveTimer||this.saving)tasks.add(()=>this.flush());
+      if(this.saveTimer||this.saving||this.saveRequested||this.saveError)tasks.add(()=>this.flush());
     }));
     for(const event of ['create','modify','delete']) this.registerEvent(this.app.vault.on(event,file=>{
       if(event==='delete'&&file){
@@ -322,10 +322,14 @@ class WorkbenchPlugin extends Plugin {
     const tip=goal>0?`今日新增 ${fmt(chars)} 字，目标 ${fmt(goal)} 字（点击打开${NAME}）`:`今日新增 ${fmt(chars)} 字，贡献 ${fmt(score)} 分（点击打开${NAME}）`;
     if(el.title!==tip)el.title=tip;
   }
-  async copyWeeklySummary(weekOffset=0){
+  async copyWeeklySummary(weekOffset=0,doc=null){
     const review=Dash.weeklyReview(this.data,new Date(),weekOffset);
     const md=Dash.formatWeeklyMarkdown(review);
-    const clip=this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
+    const clip=doc?.defaultView?.navigator?.clipboard
+      ??globalThis.activeWindow?.navigator?.clipboard
+      ??this.app?.workspace?.activeLeaf?.view?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard
+      ??this.app?.workspace?.containerEl?.ownerDocument?.defaultView?.navigator?.clipboard
+      ??globalThis.navigator?.clipboard;
     if(!clip?.writeText){new Notice('当前环境不支持剪贴板写入。');return false;}
     try{await clip.writeText(md);new Notice(`已复制写作周报（${review.startDate} 至 ${review.endDate}）。`);return true;}
     catch{new Notice('复制周报失败。');return false;}

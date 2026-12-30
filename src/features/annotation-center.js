@@ -259,7 +259,7 @@ class AnnotationCenterView extends ItemView{
       const b=actions.createEl('button',{cls:`aw-ac-act aw-ac-act-${act.id}`,attr:{type:'button','aria-label':act.label,title:act.label}});
       setIcon(b,act.icon);
       b.addEventListener('pointerdown',e=>e.stopPropagation());
-      b.addEventListener('click',e=>{e.stopPropagation();void this.owner.handleCenterAction(act.id,{filePath:file?.path||null,item});});
+      b.addEventListener('click',e=>{e.stopPropagation();void this.owner.handleCenterAction(act.id,{filePath:file?.path||null,item,doc:this.contentEl?.ownerDocument});});
     }
 
     card.createDiv({cls:'aw-ac-note',text:item.note});
@@ -294,7 +294,7 @@ class AnnotationCenterView extends ItemView{
     }else{
       md=Format.formatAnnotationSummary(title,shown.map(e=>e.item));
     }
-    await this.owner.copyText(md,`已复制 ${shown.length} 条标注汇总。`);
+    await this.owner.copyText(md,`已复制 ${shown.length} 条标注汇总。`,this.contentEl?.ownerDocument);
   }
 }
 

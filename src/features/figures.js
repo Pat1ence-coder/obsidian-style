@@ -3,6 +3,12 @@ const {Component,Modal,FuzzySuggestModal,Setting,Notice,TFile}=require('obsidian
 const {imagesIn,onlyImages,figureMarkdown,spacedFigure}=require('./figure-format');
 const {findBlock}=require('./figure-edit');
 const IMAGE=/\.(?:png|jpe?g|gif|webp|svg|bmp|avif)$/i;
+function validFigureWidth(item,fallback=''){
+  const raw=item&&(item.size||item.width)?String(item.size||item.width):'';
+  if(!raw)return fallback;
+  const parts=raw.split('x').map(Number);
+  return parts.length&&parts.every(n=>Number.isInteger(n)&&n>=1&&n<=4096)?raw:fallback;
+}
 class ImagePicker extends FuzzySuggestModal {
   constructor(feature,choose){
     super(feature.app);this.feature=feature;this.choose=choose;
@@ -24,7 +30,7 @@ class FigureModal extends Modal {
       this.from=curFrom;this.to=curTo;
       this.sources=selected.map(item=>({reference:item.text}));
       this.layout=selected.length>1?'grid-2':'single';
-      this.width=selected.length===1&&(selected[0].size||selected[0].width)?String(selected[0].size||selected[0].width):'640';
+      this.width=selected.length===1?validFigureWidth(selected[0],'640'):'640';
     }else{
       // Mixed prose or non-image selection: insert after the selection line instead of deleting user prose.
       const insertPos=rawSel?{line:curTo.line,ch:editor.getLine(curTo.line).length}:curTo;
@@ -156,9 +162,7 @@ function convertSelection(editor) {
   const lines=editor.getValue().split(/\r?\n/);
   if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
   const mode=found.length>1?'grid-2':'center';
-  const rawSize=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
-  const sizeParts=rawSize?rawSize.split('x').map(Number):[];
-  const width=sizeParts.length&&sizeParts.every(n=>Number.isInteger(n)&&n>=1&&n<=4096)?rawSize:'';
+  const width=found.length===1?validFigureWidth(found[0],''):'';
   const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
   const before=editor.getRange({line:0,ch:0},from);
   const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};

@@ -26,8 +26,10 @@ button.aw-figure-option {
 button.aw-figure-option svg {width:15px;height:15px;}
 button.aw-figure-option:hover {background:var(--background-modifier-hover);color:var(--ds-text,var(--text-normal));}
 button.aw-figure-option[aria-pressed="true"] {background:var(--ds-accent-soft,var(--background-modifier-hover));color:var(--ds-accent,var(--interactive-accent));}
+button.aw-figure-option:focus-visible {box-shadow:none;outline:2px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-bar-rule {width:1px;height:16px;margin:0 3px;background:var(--ds-glass-line,var(--background-modifier-border));}
 button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
+body.mod-rtl button.aw-figure-option.aw-flip svg {transform:none;}
 .aw-figure-editable .image-embed {position:relative;}
 /* Every image: a round handle inside its bottom-right corner (inside, so no container can
    clip it), with the live width beside it. */

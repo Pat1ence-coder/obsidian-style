@@ -38,13 +38,13 @@ body {
   /* Quiet low-saturation palette: muted indigo UI accent, warm amber reading emphasis,
      and softened companion hues for metrics and callouts. */
   --ds-tone-accent: 72,86,175;
-  --ds-tone-1: 24,142,168;
-  --ds-tone-2: 46,136,92;
-  --ds-tone-3: 126,98,196;
-  --ds-tone-4: 204,108,42;
-  --ds-tone-5: 208,88,86;
-  --ds-tone-neutral: 112,118,132;
-  --ds-tone-amber: 180,83,9;
+  --ds-tone-1: 13,107,128;
+  --ds-tone-2: 28,108,71;
+  --ds-tone-3: 103,75,173;
+  --ds-tone-4: 156,74,18;
+  --ds-tone-5: 172,56,56;
+  --ds-tone-neutral: 85,91,102;
+  --ds-tone-amber: 154,68,8;
   --ds-ink-rgb: 20,24,33;
   --ds-bg: #f5f6f8;
   --ds-paper: #ffffff;

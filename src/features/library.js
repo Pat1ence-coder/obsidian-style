@@ -93,8 +93,13 @@ class Library extends Component{
     this.registerEvent(vault.on('rename',(file,oldPath)=>{
       deletePathSet(this.failed,oldPath);
       deletePathSet(this.failed,file.path);
-      migratePathMap(this.dims,oldPath,file.path);
-      migratePathMap(this.palettes,oldPath,file.path);
+      if(file instanceof TFile&&!L.isImage(file.extension||file.path.split('.').pop())){
+        deletePathMap(this.dims,oldPath);
+        deletePathMap(this.palettes,oldPath);
+      }else{
+        migratePathMap(this.dims,oldPath,file.path);
+        migratePathMap(this.palettes,oldPath,file.path);
+      }
       if(counts(file)||counts(file,oldPath))this.changed();
     }));
     this.registerEvent(vault.on('modify',file=>{
@@ -184,8 +189,9 @@ class Library extends Component{
       img.onload=done;img.onerror=done;img.src=this.app.vault.getResourcePath(file);
     }
   }
-  setRating(path,n){if(!this.file(path))return false;L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();return true;}
-  setTags(path,tags){if(!this.file(path))return false;L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();return true;}
+  isImageFile(file){return Boolean(file&&L.isImage(file.extension||file.path?.split('.').pop()));}
+  setRating(path,n){const f=this.file(path);if(!this.isImageFile(f))return false;L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();return true;}
+  setTags(path,tags){const f=this.file(path);if(!this.isImageFile(f))return false;L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();return true;}
   editableMarkdownLeaf(){
     const leaves=this.app.workspace.getLeavesOfType?.('markdown');
     const alive=leaf=>!Array.isArray(leaves)||leaves.includes(leaf);
@@ -685,16 +691,19 @@ class LibraryView extends ItemView{
     this.app.workspace.setActiveLeaf(leaf,{focus:true});
     return true;
   }
-  async copyText(text,msg){
+  async copyText(text,msg,doc=null){
     try{
-      const clip=this.contentEl.ownerDocument.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;
+      const clip=doc?.defaultView?.navigator?.clipboard
+        ??this.contentEl.ownerDocument?.defaultView?.navigator?.clipboard
+        ??globalThis.activeWindow?.navigator?.clipboard
+        ??globalThis.navigator?.clipboard;
       await clip.writeText(text);
       new Notice(msg);
     }catch{new Notice('复制失败。');}
   }
-  async copy(path){
+  async copy(path,doc=null){
     const file=this.library.file(path);if(!file)return;
-    await this.copyText(this.embed(file,''),'已复制嵌入链接。');
+    await this.copyText(this.embed(file,''),'已复制嵌入链接。',doc);
   }
   // Dragged into a note, Obsidian itself writes the embed (its own drag of a file); without
   // that, the embed goes along as text.
@@ -741,12 +750,18 @@ class LibraryView extends ItemView{
 class ImagePreviewModal extends Modal{
   constructor(view,path){
     super(view.app);this.app=view.app;this.view=view;this.library=view.library;
-    this.path=path;this.zoomed=false;this.vaultRefs=[];
+    this.path=path;this.zoomed=false;this.vaultRefs=[];this.renderedPoolSig='';
+    this.sessionPaths=Array.isArray(view.list)&&view.list.some(i=>i.path===path)?view.list.map(i=>i.path):null;
   }
   pool(){
-    const list=this.view.list;
+    const byPath=new Map(this.library.items().map(i=>[i.path,i]));
+    if(this.sessionPaths){
+      const live=this.sessionPaths.map(p=>byPath.get(p)).filter(Boolean);
+      if(live.some(i=>i.path===this.path))return live;
+    }
+    const list=(this.view.list||[]).map(i=>byPath.get(i.path)).filter(Boolean);
     if(list.some(i=>i.path===this.path))return list;
-    const one=this.library.items().find(i=>i.path===this.path);
+    const one=byPath.get(this.path);
     return one?[one]:[];
   }
   current(){
@@ -771,19 +786,45 @@ class ImagePreviewModal extends Modal{
     const el=this.contentEl,doc=el.ownerDocument;
     this.modalEl?.classList?.add?.('aw-lib-modal','aw-lib-lightbox-modal');
     el.addClass('aw-lib-modal');el.addClass('aw-lib-lightbox');
+    const affectsImages=(file,p=file?.path)=>Boolean(p&&(!(TFile&&file instanceof TFile)||L.isImage(file.extension||p.split('.').pop())));
     if(typeof this.app?.vault?.on==='function'){
       this.vaultRefs.push(
         this.app.vault.on('delete',file=>{
           if(!file?.path)return;
-          if(file.path===this.path||this.path.startsWith(file.path+'/'))this.close();
-          else{this.syncPool();this.render();}
+          if(file.path===this.path||this.path.startsWith(file.path+'/')){
+            this.library.cache=null;
+            this.close();
+            return;
+          }
+          if(!affectsImages(file))return;
+          if(this.sessionPaths)this.sessionPaths=this.sessionPaths.filter(p=>p!==file.path&&!p.startsWith(file.path+'/'));
+          this.syncPool();
+          const nextSig=this.pool().map(i=>i.path).join('\n');
+          if(nextSig!==this.renderedPoolSig)this.render();
         }),
         this.app.vault.on('rename',(file,oldPath)=>{
           if(!file?.path||!oldPath)return;
           const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
+          if(next&&file instanceof TFile&&!L.isImage(file.extension||next.split('.').pop())){
+            this.library.cache=null;
+            this.close();
+            return;
+          }
+          if(!next&&!affectsImages(file)&&!affectsImages(file,oldPath))return;
           if(next)this.path=next;
           this.syncPool();
-          if(next||this.view.list?.some?.(i=>i.path===file.path))this.render();
+          if(this.sessionPaths){
+            const inView=new Set((this.view.list||[]).map(i=>i.path));
+            this.sessionPaths=this.sessionPaths.map(p=>{
+              const moved=p===oldPath?file.path:p.startsWith(oldPath+'/')?file.path+p.slice(oldPath.length):p;
+              if(moved===p)return p;
+              if(moved===this.path)return moved;
+              if(!L.isImage(moved.split('.').pop()))return null;
+              return inView.has(moved)?moved:null;
+            }).filter(Boolean);
+          }
+          const nextSig=this.pool().map(i=>i.path).join('\n');
+          if(next||nextSig!==this.renderedPoolSig)this.render();
         }),
       );
     }
@@ -806,6 +847,7 @@ class ImagePreviewModal extends Modal{
   }
   render(){
     const el=this.contentEl,doc=el.ownerDocument,{item,pool,index}=this.current();
+    this.renderedPoolSig=pool.map(i=>i.path).join('\n');
     el.empty();
     if(!item){this.close();return;}
     this.setTitle(`${item.name}.${item.ext}`);
@@ -862,7 +904,7 @@ class ImagePreviewModal extends Modal{
         const dot=chip.createSpan({cls:'aw-lib-swatch-dot'});
         dot.style.background=hex;
         chip.createSpan({cls:'aw-lib-swatch-hex',text:hex});
-        chip.addEventListener('click',()=>void this.view.copyText(hex,`已复制色值 ${hex}`));
+        chip.addEventListener('click',()=>void this.view.copyText(hex,`已复制色值 ${hex}`,doc));
       }
       for(const cid of palInfo?.colors||[]){
         const def=L.COLORS.find(c=>c.id===cid);
@@ -919,7 +961,7 @@ class ImagePreviewModal extends Modal{
     insertBtn.addEventListener('click',()=>{if(this.view.insert(item.path))this.close();});
     const subActions=actions.createDiv({cls:'aw-lib-inspect-sub'});
     const copyBtn=subActions.createEl('button',{text:'复制链接',attr:{type:'button'}});
-    copyBtn.addEventListener('click',()=>void this.view.copy(item.path));
+    copyBtn.addEventListener('click',()=>void this.view.copy(item.path,doc));
     const tabBtn=subActions.createEl('button',{text:'新标签打开',attr:{type:'button'}});
     tabBtn.addEventListener('click',()=>{this.view.openFile(item.path);this.close();});
   }
@@ -949,6 +991,7 @@ class TagsModal extends Modal{
           if(!file?.path||!oldPath)return;
           const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
           if(!next)return;
+          if(file instanceof TFile&&!L.isImage(file.extension||next.split('.').pop())){this.close();return;}
           this.path=next;this.name=next.split('/').pop();
           this.onPathChange?.(next);
           if(typeof field.setName==='function')field.setName(this.name);

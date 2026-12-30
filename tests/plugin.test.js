@@ -374,3 +374,33 @@ test('round-6 trackUpdate ignores Live Preview table-cell sub-editors to prevent
   assert.equal(plugin.data.days[today].characters,5);
   plugin.onunload();await plugin.saveQueue;
 });
+
+test('round-7 plugin guards: quit retries failed save even without pending timer, and copyWeeklySummary prefers caller popout clipboard',async()=>{
+  const {plugin,handlers}=fixture();await plugin.onload();await plugin.flush();
+  let failOnce=true,attempts=0;
+  const origSave=plugin.saveData.bind(plugin);
+  plugin.saveData=async snap=>{
+    attempts++;
+    if(failOnce){failOnce=false;throw Error('disk full');}
+    return origSave(snap);
+  };
+  plugin.data.days[Core.dayKey()]={characters:42,minutes:0,focus:0,notes:0,tasks:0,files:{}};
+  await plugin.flush();
+  assert.equal(plugin.saveError,true);
+  assert.equal(plugin.saveRequested,true);
+  assert.equal(plugin.saveTimer,null);
+  assert.equal(plugin.saving,false);
+  const quitTasks=[];
+  for(const fn of handlers['workspace:quit'])fn({add:fn=>quitTasks.push(fn())});
+  assert.equal(quitTasks.length,1,'quit schedules retry flush when saveError/saveRequested is set');
+  await quitTasks[0];
+  assert.equal(plugin.saveError,false);
+  assert.equal(attempts,2);
+
+  // JS-14: copyWeeklySummary writes to the passed popout document clipboard.
+  let popCopied='';
+  const popDoc={defaultView:{navigator:{clipboard:{async writeText(t){popCopied=t;}}}}};
+  assert.equal(await plugin.copyWeeklySummary(0,popDoc),true);
+  assert.match(popCopied,/写作周报/);
+  plugin.onunload();await plugin.saveQueue;
+});

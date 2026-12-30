@@ -49,6 +49,25 @@ function markLabel(title) {
   label.className='aw-caption-label';label.textContent=found.label;
   first.textContent=found.rest;title.insertBefore(label,first);
 }
+// Mark inline <code> inside diagram list items that is followed by text/inline nodes,
+// so only true trailing tags become pill badges while mid-sentence code stays inline.
+function markDiagramInlineCode(el){
+  if(!el||typeof el.querySelectorAll!=='function')return;
+  const diagrams=[...el.querySelectorAll('.callout[data-callout="diagram"]')];
+  if(el.matches?.('.callout[data-callout="diagram"]'))diagrams.push(el);
+  for(const diagram of diagrams){
+    if(typeof diagram?.querySelectorAll!=='function')continue;
+    for(const code of diagram.querySelectorAll('li > code, li > p > code')){
+      let trailing=true;
+      for(let n=code.nextSibling;n;n=n.nextSibling){
+        if(n.nodeType===3&&!String(n.textContent||'').trim())continue;
+        if(n.nodeType===1&&(n.tagName==='UL'||n.tagName==='OL'))break;
+        trailing=false;break;
+      }
+      code.classList?.toggle?.('aw-diagram-inline-code',!trailing);
+    }
+  }
+}
 // Hide Obsidian's auto-generated "Figure" placeholder when a figure callout has no caption.
 function syncCaption(figure) {
   const title=figure.querySelector?.(':scope > .callout-title .callout-title-inner');
@@ -113,6 +132,7 @@ class FigureTools extends Component {
       syncCaption(figure);
       if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,{ctx,el});
     }
+    markDiagramInlineCode(el);
   }
   // The Markdown view a figure belongs to; null for figures in embedded notes, hover previews
   // and other views, which are not edited in place.
@@ -436,4 +456,4 @@ class FigureTools extends Component {
       .addToggle(t=>t.setValue(this.enabled()).onChange(v=>{this.plugin.data.settings.figureTools=v;this.plugin.applyAppearanceEverywhere();this.plugin.changed();}));
   }
 }
-module.exports={FigureTools,markLabel,syncCaption,syncPressed,nearestSlot,snapWidth,numbered};
+module.exports={FigureTools,markLabel,markDiagramInlineCode,syncCaption,syncPressed,nearestSlot,snapWidth,numbered};

@@ -157,12 +157,15 @@ function setTags(lib,path,tags){
   const list=parseTags((tags||[]).join(' '));
   if(list.length)lib.tags[path]=list;else delete lib.tags[path];
 }
-// A file or a whole folder moved: its ratings and tags go with it.
+// A file or a whole folder moved: its ratings and tags go with it (dropped if renamed to a non-image).
 function renameInLibrary(lib,oldPath,newPath){
   const moved=path=>path===oldPath?newPath:path.startsWith(oldPath+'/')?newPath+path.slice(oldPath.length):null;
+  const exactIsImage=isImage(String(newPath||'').split('.').pop());
   for(const table of [lib.ratings,lib.tags])for(const path of Object.keys(table)){
     const next=moved(path);
-    if(next!==null&&next!==path){table[next]=table[path];delete table[path];}
+    if(next===null||next===path)continue;
+    if(path===oldPath&&!exactIsImage){delete table[path];continue;}
+    table[next]=table[path];delete table[path];
   }
 }
 function forgetInLibrary(lib,path){

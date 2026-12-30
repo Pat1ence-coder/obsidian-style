@@ -30,6 +30,11 @@ body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 0 !
   body.aw-smooth-caret .cm-editor.aw-caret-active .cm-content {caret-color: auto !important;}
   body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 1 !important;}
 }
+@media (forced-colors: active) {
+  .aw-caret {display: none !important;transition: none !important;animation: none !important;}
+  body.aw-smooth-caret .cm-editor.aw-caret-active .cm-content {caret-color: auto !important;}
+  body.aw-smooth-caret .cm-editor.aw-caret-active .cm-cursor-primary {opacity: 1 !important;}
+}
 @media print {
   .aw-caret {display: none !important;}
 }

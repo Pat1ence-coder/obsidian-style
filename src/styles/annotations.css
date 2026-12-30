@@ -227,6 +227,7 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
     line-height: 1.38;
     padding: 4px 8px;
     border-radius: 7px;
+    text-align: left;
     border-left: 2px solid color-mix(in srgb, var(--aw-annot-color) 55%, transparent);
   }
   .aw-annot.aw-annot-in-margin:not(.aw-annot-c-rainbow) .aw-annot-pin .aw-annot-text {

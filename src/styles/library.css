@@ -309,8 +309,9 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   cursor: pointer;
 }
 .aw-lib-modal .aw-lib-nav:hover {border-color: var(--ds-accent, var(--interactive-accent));color: var(--ds-accent, var(--interactive-accent));}
-.aw-lib-modal .aw-lib-nav.is-prev {left: 12px;}
-.aw-lib-modal .aw-lib-nav.is-next {right: 12px;}
+.aw-lib-modal .aw-lib-nav:focus-visible {outline: 2px solid var(--ds-accent, var(--interactive-accent));outline-offset: 2px;}
+.aw-lib-modal .aw-lib-nav.is-prev {inset-inline-start: 12px;}
+.aw-lib-modal .aw-lib-nav.is-next {inset-inline-end: 12px;}
 .aw-lib-modal .aw-lib-nav svg {width: 18px;height: 18px;}
 .aw-lib-stage-counter {
   position: absolute;

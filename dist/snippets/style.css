@@ -40,13 +40,13 @@ body {
   /* Quiet low-saturation palette: muted indigo UI accent, warm amber reading emphasis,
      and softened companion hues for metrics and callouts. */
   --ds-tone-accent: 72,86,175;
-  --ds-tone-1: 24,142,168;
-  --ds-tone-2: 46,136,92;
-  --ds-tone-3: 126,98,196;
-  --ds-tone-4: 204,108,42;
-  --ds-tone-5: 208,88,86;
-  --ds-tone-neutral: 112,118,132;
-  --ds-tone-amber: 180,83,9;
+  --ds-tone-1: 13,107,128;
+  --ds-tone-2: 28,108,71;
+  --ds-tone-3: 103,75,173;
+  --ds-tone-4: 156,74,18;
+  --ds-tone-5: 172,56,56;
+  --ds-tone-neutral: 85,91,102;
+  --ds-tone-amber: 154,68,8;
   --ds-ink-rgb: 20,24,33;
   --ds-bg: #f5f6f8;
   --ds-paper: #ffffff;
@@ -222,7 +222,7 @@ body:is(.theme-light,.theme-dark) {
   --checkbox-color: var(--ds-warm);
   --checkbox-color-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --checkbox-border-color: var(--ds-rule);
-  --checklist-done-color: var(--ds-faint);
+  --checklist-done-color: var(--ds-muted);
   --tag-radius: 6px;
   --tag-padding-x: .45em;
   --tag-padding-y: .12em;
@@ -311,11 +311,13 @@ body:not(.is-mobile) .workspace-split.mod-root .view-header {margin: 0;padding: 
   color: var(--ds-muted);
 }
 /* Floating surfaces (menus, sheets, popovers, dialogs) stay opaque with a crisp rim and shadow; no CSS blur. */
-:is(.menu,.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {
+:is(.menu:not(.mod-sheet),.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {
   border: 1px solid var(--ds-glass-edge);
   background: var(--ds-frost);
   box-shadow: var(--ds-glass-highlight), var(--ds-elev-3);
 }
+body.is-mobile .menu {border: 0;}
+body.is-mobile .modal.mod-settings {--settings-background: var(--ds-shell);--setting-items-background: var(--ds-paper);}
 .modal {border-radius: var(--ds-radius-card);}
 .notice {color: var(--ds-text);}
 .notice :is(a,.notice-message) {color: inherit;}
@@ -382,7 +384,7 @@ body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px
 .workspace-split.mod-sidedock .workspace-tab-header {border-radius: 8px;}
 .workspace-split.mod-sidedock .workspace-tab-header-inner {padding: 5px 6px;}
 .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):not(:hover) .workspace-tab-header-inner-icon {color: var(--ds-faint);}
-.workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);}
+.workspace .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);box-shadow: none;}
 .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner-icon {color: var(--ds-heading);}
 .workspace .workspace-split.mod-sidedock .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: none;}
 .workspace-split.mod-sidedock .workspace-tab-header.is-active .workspace-tab-header-inner-icon,
@@ -419,19 +421,27 @@ body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px
 button.mod-cta {
   border: 0;
   border-radius: var(--button-radius);
+  --text-color: var(--ds-on-accent);
   color: var(--ds-on-accent);
   background: var(--ds-accent);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);
 }
+button.mod-cta.mod-loading {color: transparent;}
 button.mod-cta:hover {background: var(--ds-accent-hover);}
-button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible {box-shadow: none;outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+/* Match Obsidian's (0,1,1) button:focus-visible via :where() so the double 3px gray ring is replaced
+   without wiping --input-shadow on standard buttons or custom shadows on elevated plugin controls. */
+button:where(:not(.mod-cta,.mod-warning,.clickable-icon)):focus-visible {box-shadow: var(--input-shadow);outline: 2px solid var(--ds-accent);outline-offset: 2px;}
 button.mod-cta:focus-visible {box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+button.mod-warning:focus-visible {box-shadow: var(--input-shadow);outline: 2px solid var(--text-error, rgb(var(--ds-tone-5)));outline-offset: 2px;}
 
-/* Dark Mode: core Obsidian controls filled with light --interactive-accent use dark --ds-on-accent (6.22:1),
+/* Dark Mode: core Obsidian controls filled with light --interactive-accent or warm amber use dark --ds-on-accent (6.22:1 / 8.9:1),
    while keeping --text-on-accent: #fff intact for dark-canvas labels. */
 body.theme-dark {
   --table-drag-handle-color-active: var(--ds-on-accent);
+  --checkbox-marker-color: var(--ds-on-accent);
 }
+body.theme-dark .checkbox-container.is-enabled {--toggle-thumb-color: var(--ds-on-accent);}
+body.theme-dark .attachments-gallery .download-attachment-item {--checkbox-marker-color: var(--ds-on-accent);}
 body.theme-dark :is(
   .tag-pane-tag.is-active,
   .tag-pane-tag.is-active .tree-item-flair,
@@ -445,6 +455,9 @@ body.theme-dark :is(
   .modal-sidebar-list-item.is-active .u-muted,
   .modal-sidebar-list-item.is-active .collapse-icon,
   .modal-sidebar-list-item.is-active .collapse-icon svg,
+  .sync-history-list-item-header.is-active,
+  .sync-history-list-item-header.is-active:hover,
+  .sync-history-list-item-header.is-active :is(.collapse-icon,.collapse-icon svg,.tree-item-flair:hover),
   .flair.mod-pop,
   .tree-item-self.is-being-dragged,
   .tree-item-self.is-being-dragged :is(.nav-file-tag,.tree-item-flair,.tree-item-icon,.collapse-icon,.collapse-icon svg),
@@ -462,16 +475,19 @@ body.theme-dark :is(
   --nav-collapse-icon-color-collapsed: var(--ds-on-accent);
 }
 
-/* macOS Settings dropdowns use a transparent borderless label with a pill chevron;
+/* macOS Settings dropdowns & comboboxes use a transparent borderless label with a pill chevron;
    suppress the global --input-shadow at rest/hover while preserving keyboard :focus-visible rings. */
 body.mod-macos:not(.is-mobile) .modal.mod-settings {--dropdown-icon-background: var(--ds-surface-hover);}
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:not(:focus-visible),
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover:not(:focus-visible) {box-shadow: none;}
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:focus-visible {box-shadow: 0 0 0 2px var(--ds-accent);}
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):not(:focus-visible),
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):hover:not(:focus-visible) {box-shadow: none;}
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):focus-visible {box-shadow: 0 0 0 2px var(--ds-accent);}
 
 @media (forced-colors: active) {
   button.mod-cta,
   .workspace-split.mod-sidedock .search-input-container input {border: 1px solid ButtonBorder;}
+  .clickable-icon:focus-visible,
+  .workspace-split.mod-sidedock .search-input-container input:focus-visible,
+  body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):focus-visible {outline: 2px solid Highlight;outline-offset: 2px;}
 }
 
 /* Source: src/styles/typography.css */
@@ -682,6 +698,8 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .markdown-source-view.mod-cm6 .hr.cm-line hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);}
 .markdown-rendered hr {margin:1.8em 0;}
 :where(.bases-query-container,.drag-reorder-ghost) .filter-row > .filter-group {border-width:1px;}
+/* Trap embedded PDF viewer chrome (z-index: 100) inside its own embed box so it never covers the note's scroll ruler. */
+:is(.markdown-rendered,.markdown-source-view) .pdf-embed {position:relative;z-index:1;isolation:isolate;}
 @media (forced-colors:active) {
   .markdown-rendered hr,
   .markdown-source-view.mod-cm6 .hr.cm-line hr {height:0;border-top:1px solid GrayText;background:none;}
@@ -724,10 +742,10 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
   overflow:visible;
 }
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"][data-callout-metadata="left"] {
-  --aw-figure-align:left; --aw-figure-justify:flex-start;
+  --aw-figure-align:left; --aw-figure-justify:left;
 }
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"][data-callout-metadata="right"] {
-  --aw-figure-align:right; --aw-figure-justify:flex-end;
+  --aw-figure-align:right; --aw-figure-justify:right;
 }
 .callout[data-callout="figure"] > .callout-content {
   order:0;
@@ -839,21 +857,23 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content {grid-template-columns:minmax(0,2fr) minmax(0,3fr);}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p {display:contents;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content br {display:none;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {display:block;min-width:0;max-width:100%;justify-self:center;grid-column:2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p > img {display:block;min-width:0;max-width:100%;justify-self:center;grid-column:2;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img {display:block;min-width:0;max-width:100%;height:auto;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img:not([width]) {width:100%;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:has(> img:not([width])) {width:100%;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
-.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed {grid-column:1;}
-.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(2),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> .image-embed:nth-of-type(2))):not(:has(+ p > .image-embed:nth-of-type(2))) > .image-embed:first-of-type {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(4),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > .image-embed:first-of-type {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(5),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > .image-embed:first-of-type {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > .image-embed:first-of-type {grid-row:span 5;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:1;grid-row:span 2;}
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed,
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p > img {grid-column:1;}
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img)):not(:has(~ :is(.image-embed,img) ~ :is(.image-embed,img))),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> :is(.image-embed,img) ~ :is(.image-embed,img))):not(:has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img))) > :is(.image-embed,img):first-child {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > :is(.image-embed,img):first-child {grid-row:span 3;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > :is(.image-embed,img):first-child {grid-row:span 4;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > :is(.image-embed,img):first-child {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
   /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
@@ -864,10 +884,11 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1 !important;grid-row:auto !important;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p > img,
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:1 !important;grid-row:auto !important;}
 }
 @media print {
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {break-inside:avoid;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] :is(.image-embed,img) {break-inside:avoid;}
 }
 @container aw-figure (max-width:720px) {
   .callout[data-callout="figure"]:is([data-callout-metadata="grid-3"],[data-callout-metadata="grid-4"]) > .callout-content {grid-template-columns:repeat(2,minmax(0,1fr));}
@@ -878,7 +899,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 @media print {
   .callout[data-callout="figure"][data-callout-metadata^="grid-"] {break-inside:auto;page-break-inside:auto;}
   .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {grid-template-columns:repeat(var(--aw-figure-columns),minmax(0,1fr));}
-  .callout[data-callout="figure"][data-callout-metadata^="grid-"] .image-embed {break-inside:avoid;}
+  .callout[data-callout="figure"][data-callout-metadata^="grid-"] :is(.image-embed,img) {break-inside:avoid;}
 }
 
 /* Academic captions: figure caption below, table caption above, one size below body text,
@@ -964,8 +985,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"] > .callout-content > ul > li > p {margin: 0;}
 .callout[data-callout="diagram"] > .callout-content > ul > li > strong:first-of-type,
 .callout[data-callout="diagram"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: block;margin-bottom: 4px;color: var(--ds-heading);font-size: 15px;font-weight: 650;}
-.callout[data-callout="diagram"] > .callout-content > ul > li > code:last-child,
-.callout[data-callout="diagram"] > .callout-content > ul > li > p:last-of-type > code:last-child {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-muted);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
+.callout[data-callout="diagram"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+.callout[data-callout="diagram"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-muted);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul {flex-direction: column;align-items: stretch;gap: 8px;}
 /* Rows layout uses flow-root instead of flex so inline formatting (*em*, [[links]], **bold**)
    flows naturally as one sentence instead of splitting into 18px-gapped flex columns. */
@@ -973,15 +994,15 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {position: absolute;inset-inline-start: 16px;top: 19px;margin: 0;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: inline-block;min-width: 7em;margin: 0;margin-inline-end: 14px;font-family: var(--ds-font-mono);font-size: 13px;letter-spacing: .08em;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: inline-end;display: inline;margin: 2px 0 0;margin-inline-start: 14px;white-space: nowrap;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {float: inline-end;display: inline;max-width: 100%;margin: 2px 0 0;margin-inline-start: 14px;white-space: normal;overflow-wrap: anywhere;text-align: end;}
 @container (max-width: 440px) {
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {padding-block: 12px;padding-inline: 32px 14px;}
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {inset-inline-start: 13px;}
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {min-width: 0;margin-inline-end: 10px;}
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: none;display: inline-block;margin-top: 0;margin-inline-start: 8px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {float: none;display: inline-block;margin-top: 0;margin-inline-start: 8px;text-align: start;}
 }
 .callout[data-callout="diagram"] > .callout-content > p {margin: 14px 0 0;text-align: center;font-size: 11px;color: var(--ds-muted);}
 @media print {
@@ -1169,7 +1190,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     background: var(--ds-glass-paper-grain) 0 0 / 200px 200px repeat;
   }
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .workspace {background: transparent;}
-  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: transparent;}
+  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: var(--ds-bg);}
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1435,6 +1456,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   .markdown-rendered p:has(+pre), .markdown-rendered .el-p:has(+.el-pre) {break-after:avoid;}
   .markdown-rendered pre code {white-space:inherit;font-size:inherit;}
   .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;box-shadow:none;padding:0 .12em;}
+  .markdown-rendered hr,
+  .markdown-source-view.mod-cm6 .hr.cm-line hr {height:0;border:0;border-top:1px solid #bbb;background:none;}
   .markdown-rendered mjx-container[display="true"] {overflow:visible;break-inside:avoid;margin:8pt 0;padding:3pt 0;}
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"],[data-callout="diagram"]),
   .markdown-rendered .callout:not([data-callout="diagram"]) {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
@@ -1444,6 +1467,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   .markdown-rendered .callout-title {color:#222;}
   .markdown-rendered img {max-width:100%;}
   .markdown-rendered .callout[data-callout="figure"] img {max-height:190mm;object-fit:contain;}
+  .markdown-rendered .callout[data-callout="figure"] img:not([width]),
+  .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) img:not([width]) {width:auto;margin-inline:auto;}
   /* The generic export rule must not destroy figure grid or mosaic layouts. */
   .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) > .callout-content {display:grid !important;}
   .print-wide {page:aw-landscape;}

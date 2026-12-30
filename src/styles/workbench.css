@@ -206,7 +206,12 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 @media (forced-colors:active) {
   .aw-view .aw-segment {border:1px solid ButtonBorder;}
   .aw-view .aw-segment-item[aria-pressed="true"] {border:1px solid Highlight;outline:1px solid Highlight;}
-  .aw-view button.aw-cell {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell,
+  .aw-view .aw-legend i {border:1px solid ButtonBorder;background:Canvas;box-sizing:border-box;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-1 {border-style:dashed;border-color:Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-2 {border-style:solid;border-color:Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-3 {border:2px solid Highlight;}
+  .aw-view :is(button.aw-cell,.aw-legend i).aw-level-4 {border:1px solid Highlight;background:Highlight;}
   .aw-view button.aw-cell[aria-pressed="true"] {outline:2px solid Highlight;outline-offset:1px;}
   .aw-view .aw-bar,
   .aw-view .aw-week-day-fill {border:1px solid Highlight;background:Highlight;box-sizing:border-box;}

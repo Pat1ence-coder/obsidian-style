@@ -14,10 +14,10 @@
   overflow:visible;
 }
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"][data-callout-metadata="left"] {
-  --aw-figure-align:left; --aw-figure-justify:flex-start;
+  --aw-figure-align:left; --aw-figure-justify:left;
 }
 :is(.markdown-rendered,.markdown-preview-view,.markdown-source-view) .callout[data-callout="figure"][data-callout-metadata="right"] {
-  --aw-figure-align:right; --aw-figure-justify:flex-end;
+  --aw-figure-align:right; --aw-figure-justify:right;
 }
 .callout[data-callout="figure"] > .callout-content {
   order:0;
@@ -129,21 +129,23 @@
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content {grid-template-columns:minmax(0,2fr) minmax(0,3fr);}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p {display:contents;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content br {display:none;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {display:block;min-width:0;max-width:100%;justify-self:center;grid-column:2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p > img {display:block;min-width:0;max-width:100%;justify-self:center;grid-column:2;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img {display:block;min-width:0;max-width:100%;height:auto;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] img:not([width]) {width:100%;}
 .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed:has(> img:not([width])) {width:100%;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1;grid-row:span 2;}
-.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed {grid-column:1;}
-.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(2),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> .image-embed:nth-of-type(2))):not(:has(+ p > .image-embed:nth-of-type(2))) > .image-embed:first-of-type {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(4),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > .image-embed:first-of-type {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(5),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > .image-embed:first-of-type {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > .image-embed:first-of-type:nth-last-of-type(n+6),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > .image-embed:first-of-type {grid-row:span 5;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:1;grid-row:span 2;}
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed,
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p > img {grid-column:1;}
+.callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:2;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img)):not(:has(~ :is(.image-embed,img) ~ :is(.image-embed,img))),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> :is(.image-embed,img) ~ :is(.image-embed,img))):not(:has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img))) > :is(.image-embed,img):first-child {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > :is(.image-embed,img):first-child {grid-row:span 3;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > :is(.image-embed,img):first-child {grid-row:span 4;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > :is(.image-embed,img):first-child {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
   /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
@@ -154,10 +156,11 @@
 @container aw-figure (max-width:520px) {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {grid-template-columns:minmax(0,1fr);}
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed,
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > .image-embed:first-of-type {grid-column:1 !important;grid-row:auto !important;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p > img,
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:1 !important;grid-row:auto !important;}
 }
 @media print {
-  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] .image-embed {break-inside:avoid;}
+  .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] :is(.image-embed,img) {break-inside:avoid;}
 }
 @container aw-figure (max-width:720px) {
   .callout[data-callout="figure"]:is([data-callout-metadata="grid-3"],[data-callout-metadata="grid-4"]) > .callout-content {grid-template-columns:repeat(2,minmax(0,1fr));}
@@ -168,7 +171,7 @@
 @media print {
   .callout[data-callout="figure"][data-callout-metadata^="grid-"] {break-inside:auto;page-break-inside:auto;}
   .callout[data-callout="figure"][data-callout-metadata^="grid-"] > .callout-content {grid-template-columns:repeat(var(--aw-figure-columns),minmax(0,1fr));}
-  .callout[data-callout="figure"][data-callout-metadata^="grid-"] .image-embed {break-inside:avoid;}
+  .callout[data-callout="figure"][data-callout-metadata^="grid-"] :is(.image-embed,img) {break-inside:avoid;}
 }
 
 /* Academic captions: figure caption below, table caption above, one size below body text,

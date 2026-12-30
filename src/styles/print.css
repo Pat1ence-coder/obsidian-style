@@ -73,6 +73,8 @@
   .markdown-rendered p:has(+pre), .markdown-rendered .el-p:has(+.el-pre) {break-after:avoid;}
   .markdown-rendered pre code {white-space:inherit;font-size:inherit;}
   .markdown-rendered :not(pre) > code {border-radius:0;background:transparent;box-shadow:none;padding:0 .12em;}
+  .markdown-rendered hr,
+  .markdown-source-view.mod-cm6 .hr.cm-line hr {height:0;border:0;border-top:1px solid #bbb;background:none;}
   .markdown-rendered mjx-container[display="true"] {overflow:visible;break-inside:avoid;margin:8pt 0;padding:3pt 0;}
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout:not([data-callout="figure"],[data-callout="table"],[data-callout="diagram"]),
   .markdown-rendered .callout:not([data-callout="diagram"]) {box-shadow:none;background:transparent;background-image:none;mix-blend-mode:normal;border-color:#bbb;}
@@ -82,6 +84,8 @@
   .markdown-rendered .callout-title {color:#222;}
   .markdown-rendered img {max-width:100%;}
   .markdown-rendered .callout[data-callout="figure"] img {max-height:190mm;object-fit:contain;}
+  .markdown-rendered .callout[data-callout="figure"] img:not([width]),
+  .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) img:not([width]) {width:auto;margin-inline:auto;}
   /* The generic export rule must not destroy figure grid or mosaic layouts. */
   .markdown-rendered .callout[data-callout="figure"]:is([data-callout-metadata^="grid-"],[data-callout-metadata^="mosaic-"]) > .callout-content {display:grid !important;}
   .print-wide {page:aw-landscape;}

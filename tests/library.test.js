@@ -367,3 +367,72 @@ test('round-6 library guards: Lightbox rename preserves pool length immediately,
   assert.equal(lib.plugin.data.library.tags['assets/r6-a-ren.png'],undefined);
   assert.equal(lib.plugin.data.library.ratings['assets/r6-a-ren.png'],undefined);
 });
+
+test('round-7 library guards: Lightbox ignores .md churn, refreshes on out-of-folder move, keeps triage queue on rating, and rejects non-image renames/writes',()=>{
+  const L=require('../src/features/library-data');
+  // 1. JS-15b: renameInLibrary drops ratings/tags on .png -> .txt rename while keeping folder renames intact.
+  const data=L.emptyLibrary();
+  L.setRating(data,'dir/a.png',5);L.setTags(data,'dir/a.png',['封面']);
+  L.setRating(data,'folder/b.png',4);
+  L.renameInLibrary(data,'dir/a.png','dir/a.txt');
+  assert.equal(data.ratings['dir/a.png'],undefined);
+  assert.equal(data.ratings['dir/a.txt'],undefined);
+  assert.equal(data.tags['dir/a.txt'],undefined);
+  L.renameInLibrary(data,'folder','archive');
+  assert.equal(data.ratings['archive/b.png'],4);
+
+  // 2. JS-10 + JS-15b in Library & ImagePreviewModal.
+  const {lib,files,TFile,exports}=loadLibrary();
+  const a1=new TFile('a/1.png'),a2=new TFile('a/2.png'),a3=new TFile('a/3.png'),md=new TFile('notes/x.md');
+  files.push(a1,a2,a3,md);
+  // setRating / setTags reject non-image files.
+  assert.equal(lib.setRating('notes/x.md',5),false);
+  assert.equal(lib.setTags('notes/x.md',['bad']),false);
+  assert.equal(lib.plugin.data.library.ratings['notes/x.md'],undefined);
+
+  const listeners={};
+  lib.app.vault.on=(ev,fn)=>{(listeners[ev]??=[]).push(fn);return {ev,fn};};
+  lib.app.vault.offref=ref=>{listeners[ref.ev]=(listeners[ref.ev]||[]).filter(fn=>fn!==ref.fn);};
+  const filter={scope:{kind:'folder',value:'a'},text:'',type:'all',shape:'all',color:'all',rating:'none',sort:'name',size:'m'};
+  const view={app:lib.app,library:lib,filter,list:[],refresh(){this.list=L.filterItems(lib.items(),this.filter);}};
+  view.refresh();
+  assert.deepEqual(view.list.map(i=>i.path),['a/1.png','a/2.png','a/3.png']);
+
+  const modal=new exports.ImagePreviewModal(view,'a/1.png');
+  let renders=0,closed=false;
+  modal.render=()=>{renders++;modal.renderedPoolSig=modal.pool().map(i=>i.path).join('\n');};
+  modal.close=()=>{closed=true;modal.onClose();};
+  modal.contentEl={addClass(){},empty(){},ownerDocument:{addEventListener(){},removeEventListener(){}}};
+  modal.onOpen();
+  const baseRenders=renders;
+
+  // Unrelated .md rename/delete does not trigger a Lightbox re-render.
+  md.path='notes/y.md';
+  for(const fn of [...(listeners.rename||[])])fn(md,'notes/x.md');
+  files.splice(files.indexOf(md),1);
+  for(const fn of [...(listeners.delete||[])])fn(md);
+  assert.equal(renders,baseRenders,'unrelated .md churn leaves Lightbox undisturbed');
+
+  // Rating under "未评星" removes a/1.png from view.list, yet Lightbox keeps its triage session queue for ArrowRight.
+  assert.equal(lib.setRating('a/1.png',5),true);
+  view.refresh();
+  assert.deepEqual(view.list.map(i=>i.path),['a/2.png','a/3.png']);
+  assert.deepEqual(modal.pool().map(i=>i.path),['a/1.png','a/2.png','a/3.png']);
+  modal.step(1);
+  assert.equal(modal.path,'a/2.png','ArrowRight advances cleanly after rating');
+  modal.step(-1);
+  assert.equal(modal.path,'a/1.png');
+
+  // Moving a/3.png out of folder a/ -> b/3.png (with lib.cache invalidated first, as Library.onload does) updates pool and triggers re-render.
+  const beforeMoveRenders=renders;
+  a3.path='b/3.png';a3.parent={path:'b'};
+  lib.cache=null;
+  for(const fn of [...(listeners.rename||[])])fn(a3,'a/3.png');
+  assert.deepEqual(modal.pool().map(i=>i.path),['a/1.png','a/2.png']);
+  assert.ok(renders>beforeMoveRenders,'moving sibling out of folder updates counter');
+
+  // Renaming the previewed image to a non-image extension closes the Lightbox.
+  a1.path='a/1.txt';a1.extension='txt';
+  for(const fn of [...(listeners.rename||[])])fn(a1,'a/1.png');
+  assert.equal(closed,true);
+});

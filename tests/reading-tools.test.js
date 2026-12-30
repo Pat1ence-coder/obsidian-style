@@ -339,7 +339,7 @@ test('annotation styles ship with the plugin: six pinned positions, print kept, 
   const print=plugin.slice(plugin.lastIndexOf('@media print'));
   assert.doesNotMatch(print,/(?:\.aw-annot(?![\w-])|\.aw-annot-(?:text|arrow|target|pin|room))[^{]*\{[^}]*display:\s*none/,'annotations print as they look (only screen margin connectors hide)');
   assert.doesNotMatch(snippet,/\.aw-annot/,'the theme snippet no longer styles annotations');
-  assert.match(snippet,/--ds-tone-amber: 180,83,9;/);assert.match(snippet,/--ds-tone-amber: 226,163,54;/);
+  assert.match(snippet,/--ds-tone-amber: 154,68,8;/);assert.match(snippet,/--ds-tone-amber: 226,163,54;/);
 });
 
 test('pinned notes stay with their target when lines wrap: short targets are kept whole, the room is glued to the last character',()=>{
@@ -1169,4 +1169,173 @@ test('round-6 annotation guards: rich editReading preserves Markdown, pipe-in-co
     A.replaceSectionAnnotation(richDisk,'x2',{...A.DEFAULTS,note:'目标上标'},0,'{改后上标}',{sectionIndex:2,sectionTotal:3}),
     '==富文本目标=={看 `code` 说明|红}\n==希腊目标=={$\\alpha$}\n==$x^2$=={改后上标}',
   );
+});
+
+test('round-7 annotation & ruler guards: parser state machine, fast off-screen scanning, embed margin isolation, MathJax jump/sync, clipboard & ruler memory',async()=>{
+  // 1. JS-2: > line inside fenced code block inside list item never corrupts listIndents or locks fence open.
+  const fencedInList=[
+    '10. item',
+    '    ```md',
+    '> quoted inside fence',
+    '    ```',
+    '    ==围栏后目标=={恢复扫描}',
+    '',
+    '10. ```md',
+    '    ==行内围栏跳过=={不应扫描}',
+    '    ```',
+    '    ==行内围栏后=={应扫描}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(fencedInList).map(x=>[x.target,x.note]),[
+    ['围栏后目标','恢复扫描'],
+    ['行内围栏后','应扫描'],
+  ]);
+
+  // 2. JS-3: heading/HR/table after list pops listIndents; comment-only lines leave inParagraph=false so 4-space indented code is skipped.
+  const blockBreaks=[
+    '- list item',
+    '# Heading',
+    '    ==缩进代码1=={跳过}',
+    '',
+    '- list item',
+    '---',
+    '    ==缩进代码2=={跳过}',
+    '',
+    '%%',
+    'multi-line comment',
+    '%%',
+    '    ==注释后缩进代码=={跳过}',
+    '',
+    '<!-- single comment -->',
+    '    ==HTML注释后缩进=={跳过}',
+    '',
+    '%%',
+    'comment',
+    '%% ==尾行可见=={显示}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(blockBreaks).map(x=>[x.target,x.note]),[
+    ['尾行可见','显示'],
+  ]);
+
+  // 3. JS-9: even-backslash $$ closes mathBlock; backticks inside inline math never pair across math spans; $a\\$ closes inline math.
+  const mathEdge=[
+    '$$',
+    'a = 1 \\\\$$',
+    '==双反斜杠后=={公式已闭合}',
+    '$``x\'\'$ and ==Important=={Key} and $``y\'\'$',
+    '$a\\\\$ and ==数学后=={可见}',
+    'price $5 and $$x$$ and ==美元后=={可见}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(mathEdge).map(x=>[x.target,x.note]),[
+    ['双反斜杠后','公式已闭合'],
+    ['Important','Key'],
+    ['数学后','可见'],
+    ['美元后','可见'],
+  ]);
+
+  // 4. JS-7: collectDocRangeAnnotations fast-path skips off-screen inline masking while preserving exact state on 5000-line docs.
+  const bigLines=[];
+  for(let i=0;i<4990;i++)bigLines.push(`Line ${i} with \`code\` and $x_${i}$ and plain text`);
+  bigLines.push('%%','comment open','%% ==尾段目标=={可见}');
+  let offset=0;
+  const lineMeta=bigLines.map((t,idx)=>{const from=offset,to=offset+t.length;offset=to+1;return {number:idx+1,from,to,text:t};});
+  const bigDoc={lines:lineMeta.length,line:n=>lineMeta[n-1],lineAt:pos=>lineMeta.find(l=>pos>=l.from&&pos<=l.to)||lineMeta.at(-1)};
+  const tailRange=[{from:lineMeta[4990].from,to:lineMeta[4992].to}];
+  const t0=Date.now();
+  const rangeHits=A.collectDocRangeAnnotations(bigDoc,tailRange);
+  const elapsed=Date.now()-t0;
+  assert.equal(rangeHits.length,1);
+  assert.equal(rangeHits[0].note,'可见');
+  assert.ok(elapsed<200,`5000-line range scan stayed fast (${elapsed}ms)`);
+
+  // 5. JS-4 + JS-5 + JS-13 + JS-14 in Annotations.
+  const {Annotations,restoreMarginSizer}=loadModule('annotations.js',{obsidian:obsidianStub,'@codemirror/view':{},'@codemirror/language':{}});
+  const hostContentClasses=new Set(['aw-has-right-margin-annot']);
+  const hostContent={classList:{remove:c=>hostContentClasses.delete(c),toggle:(c,v)=>v?hostContentClasses.add(c):hostContentClasses.delete(c)}};
+  const embedSizer={
+    isConnected:true,
+    classList:{remove(){}},
+    querySelectorAll:()=>[],
+    getBoundingClientRect:()=>({left:0,top:0,width:400,height:200}),
+    closest:sel=>sel.includes('.markdown-embed')?{}:sel==='.view-content'?hostContent:null,
+  };
+  restoreMarginSizer(embedSizer);
+  assert.equal(hostContentClasses.has('aw-has-right-margin-annot'),true,'embed sizer never strips host right-margin class');
+
+  const ann=new Annotations({app:{workspace:{on(){},containerEl:{ownerDocument:{defaultView:{navigator:{clipboard:{async writeText(){mainClips++;}}}}}}},vault:{}},data:{settings:{}}});
+  let mainClips=0,popClips=0;
+  ann.scheduleMargin(embedSizer);
+  assert.equal(ann.marginStates.size,0,'embed sizer never registers ResizeObserver');
+
+  // JS-5: readingNodeText inside consumeReadingAnnotation keeps sibling text around MathJax assistive MML.
+  const mkNode=(tag,txt,children=[],mml=null)=>{
+    const el={nodeType:1,tagName:tag,textContent:txt,childNodes:children,children,removed:false,remove(){this.removed=true;},querySelector:sel=>sel==='mjx-assistive-mml'?mml:null};
+    for(let i=0;i<children.length;i++)children[i].nextSibling=children[i+1]||null;
+    return el;
+  };
+  const mkText=txt=>({nodeType:3,textContent:txt,removed:false,remove(){this.removed=true;}});
+  const mjx=mkNode('MJX-CONTAINER','xx',[],{textContent:'x'});
+  const strong=mkNode('STRONG','前文 xx 后文',[mkText('前文 '),mjx,mkText(' 后文')],{textContent:'x'});
+  const mMark=mkNode('MARK','目标');
+  const mOpen=mkText('{'),mClose=mkText('}');
+  mMark.nextSibling=mOpen;mOpen.nextSibling=strong;strong.nextSibling=mClose;
+  const richConsumed=ann.consumeReadingAnnotation(mMark,null);
+  assert.equal(richConsumed?.found?.note,'前文 x 后文');
+
+  // JS-13: matchReadingItem & jumpToAnnotation fall back to sectionIndex/sameStyle for MathJax macro targets (==$\alpha$=={注}).
+  const rawMath='==$\\alpha$=={注}';
+  const mathItems=A.collectNoteAnnotations(rawMath);
+  const mathNoteEl={};
+  const mathMark={
+    scrolled:false,flashed:false,
+    classList:{add(){},remove(){}},
+    getClientRects:()=>[{width:10,height:10}],
+    scrollIntoView(){this.scrolled=true;},
+    querySelector:sel=>sel==='.aw-annot'?mathNoteEl:null,
+  };
+  ann.noteMeta.set(mathNoteEl,{el:{},ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:0,text:rawMath})},target:'α',spec:{...A.DEFAULTS,note:'注'},ordinal:0,sectionIndex:0,sectionTotal:1});
+  assert.equal(ann.matchReadingItem(mathMark,mathItems,-1),mathItems[0]);
+  const mathView={file:{path:'math.md'},getMode:()=>'preview',contentEl:{querySelectorAll:()=>[mathMark]}};
+  ann.openLeafForPath=async()=>({view:mathView});
+  await ann.jumpToAnnotation('math.md',mathItems[0]);
+  assert.equal(mathMark.scrolled,true,'MathJax symbol annotation scrolls directly into view');
+
+  // JS-14: copyText prefers caller popout document clipboard over main window clipboard.
+  const popDoc={defaultView:{navigator:{clipboard:{async writeText(){popClips++;}}}}};
+  await ann.copyText('hi','ok',popDoc);
+  assert.equal(popClips,1);assert.equal(mainClips,0);
+
+  // 6. JS-11 + JS-12: ScrollRuler invalidates knownStarts on scrollHeight change, clears resumeFraction on idle/null flush, and keeps semantic memory when rulerHeadings is off.
+  const savedReadings=[];
+  const f=rulerFixture({
+    settings:{scrollRuler:true,rulerHeadings:false,rulerMemory:true},
+    headings:[{heading:'第一节',level:1,position:{start:{line:0}}},{heading:'第二节',level:2,position:{start:{line:20}}}],
+    scrollHeight:2000,clientHeight:500,scrollTop:750,
+  });
+  f.ruler.plugin.saveReading=(path,sample)=>{savedReadings.push([path,sample]);};
+  f.ruler.update(f.view);
+  assert.equal(f.marks().length,0,'headings stay hidden when rulerHeadings=false');
+  f.ruler.flushAllMemory();
+  assert.equal(savedReadings.at(-1)[1].text,'第二节','semantic heading memory still anchors even with rulerHeadings=false');
+  // Flushing null memory clears live resumeFraction and hides the resume marker.
+  f.entry.savedMemory={p:0.5,line:20,text:'第二节',hp:0.5,at:1};
+  f.entry.resumeFraction=0.5;f.entry.resume.hidden=false;
+  f.entry.pendingMemory={path:f.entry.filePath,sample:null};
+  f.ruler.flushMemory(f.entry);
+  assert.equal(f.entry.savedMemory,null);assert.equal(f.entry.resumeFraction,null);assert.equal(f.entry.resume.hidden,true);
+  // Idle note (non-scrolling) clears stale resumeFraction.
+  f.entry.resumeFraction=0.4;f.scroller.scrollHeight=400;f.scroller.clientHeight=500;
+  f.ruler.update(f.view);
+  assert.equal(f.entry.resumeFraction,null);
+  // JS-11: scrollHeight growth invalidates knownStarts cache in Reading View.
+  f.scroller.scrollHeight=2000;f.scroller.clientHeight=500;
+  let secH=100;
+  const sec0={start:{line:0},end:{line:10},height:100,shown:true,el:{isConnected:true,offsetParent:{},getBoundingClientRect:()=>({top:0})}};
+  const sec1={start:{line:11},end:{line:30},height:100,shown:true,el:{isConnected:false,offsetParent:null}};
+  f.view.getMode=()=>'preview';
+  f.view.previewMode={renderer:{sections:[sec0,sec1]}};
+  f.ruler.fractions(f.view,f.scroller,[{text:'A',level:1,line:0},{text:'B',level:2,line:20}]);
+  f.entry.knownStarts.set(1,1234);
+  f.scroller.scrollHeight=2600;
+  f.ruler.fractions(f.view,f.scroller,[{text:'A',level:1,line:0},{text:'B',level:2,line:20}]);
+  assert.equal(f.entry.knownStarts.has(1),false,'scrollHeight change clears stale knownStarts');
 });

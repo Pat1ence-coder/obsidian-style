@@ -181,4 +181,10 @@ test('round-3 figure modal preserves surrounding prose on mixed selection, rejec
   const huge=fixture({content:'![[a.png|5000]]',selection:'![[a.png|5000]]',from:{line:0,ch:0},to:{line:0,ch:15}});
   assert.equal(huge.convertSelection(huge.editor),true);
   assert.equal(huge.content,'> [!figure|center]\n> ![[a.png]]\n');
+
+  // Round-7 (JS-15): FigureModal constructor validates selected image size so oversized |5000 defaults to '640' and inserts cleanly.
+  const modalHuge=fixture({content:'![[a.png|5000]]',selection:'![[a.png|5000]]',from:{line:0,ch:0},to:{line:0,ch:15}});
+  assert.equal(modalHuge.modal.width,'640');
+  await modalHuge.modal.insert();
+  assert.match(modalHuge.content,/> \[!figure\|center\] 图 1 · 测试\n> !\[\[a\.png\|640\]\]/);
 });

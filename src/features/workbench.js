@@ -524,7 +524,7 @@ class WorkbenchView extends ItemView{
     }
   }
   async copyWeekly(offset=0){
-    if(typeof this.plugin.copyWeeklySummary==='function')return this.plugin.copyWeeklySummary(offset);
+    if(typeof this.plugin.copyWeeklySummary==='function')return this.plugin.copyWeeklySummary(offset,this.contentEl?.ownerDocument);
     const review=Dash.weeklyReview(this.plugin.data,new Date(),offset);
     const md=Dash.formatWeeklyMarkdown(review);
     const clip=this.contentEl.ownerDocument?.defaultView?.navigator?.clipboard??globalThis.navigator?.clipboard;

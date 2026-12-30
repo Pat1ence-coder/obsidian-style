@@ -113,6 +113,8 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .markdown-source-view.mod-cm6 .hr.cm-line hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);}
 .markdown-rendered hr {margin:1.8em 0;}
 :where(.bases-query-container,.drag-reorder-ghost) .filter-row > .filter-group {border-width:1px;}
+/* Trap embedded PDF viewer chrome (z-index: 100) inside its own embed box so it never covers the note's scroll ruler. */
+:is(.markdown-rendered,.markdown-source-view) .pdf-embed {position:relative;z-index:1;isolation:isolate;}
 @media (forced-colors:active) {
   .markdown-rendered hr,
   .markdown-source-view.mod-cm6 .hr.cm-line hr {height:0;border-top:1px solid GrayText;background:none;}

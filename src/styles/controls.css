@@ -34,7 +34,7 @@ body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px
 .workspace-split.mod-sidedock .workspace-tab-header {border-radius: 8px;}
 .workspace-split.mod-sidedock .workspace-tab-header-inner {padding: 5px 6px;}
 .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):not(:hover) .workspace-tab-header-inner-icon {color: var(--ds-faint);}
-.workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);}
+.workspace .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover {background: var(--ds-surface-hover);box-shadow: none;}
 .workspace-split.mod-sidedock .workspace-tab-header:not(.is-active):hover .workspace-tab-header-inner-icon {color: var(--ds-heading);}
 .workspace .workspace-split.mod-sidedock .workspace-tab-header.is-active {background: var(--ds-surface-hover);box-shadow: none;}
 .workspace-split.mod-sidedock .workspace-tab-header.is-active .workspace-tab-header-inner-icon,
@@ -71,19 +71,27 @@ body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px
 button.mod-cta {
   border: 0;
   border-radius: var(--button-radius);
+  --text-color: var(--ds-on-accent);
   color: var(--ds-on-accent);
   background: var(--ds-accent);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);
 }
+button.mod-cta.mod-loading {color: transparent;}
 button.mod-cta:hover {background: var(--ds-accent-hover);}
-button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible {box-shadow: none;outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+/* Match Obsidian's (0,1,1) button:focus-visible via :where() so the double 3px gray ring is replaced
+   without wiping --input-shadow on standard buttons or custom shadows on elevated plugin controls. */
+button:where(:not(.mod-cta,.mod-warning,.clickable-icon)):focus-visible {box-shadow: var(--input-shadow);outline: 2px solid var(--ds-accent);outline-offset: 2px;}
 button.mod-cta:focus-visible {box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+button.mod-warning:focus-visible {box-shadow: var(--input-shadow);outline: 2px solid var(--text-error, rgb(var(--ds-tone-5)));outline-offset: 2px;}
 
-/* Dark Mode: core Obsidian controls filled with light --interactive-accent use dark --ds-on-accent (6.22:1),
+/* Dark Mode: core Obsidian controls filled with light --interactive-accent or warm amber use dark --ds-on-accent (6.22:1 / 8.9:1),
    while keeping --text-on-accent: #fff intact for dark-canvas labels. */
 body.theme-dark {
   --table-drag-handle-color-active: var(--ds-on-accent);
+  --checkbox-marker-color: var(--ds-on-accent);
 }
+body.theme-dark .checkbox-container.is-enabled {--toggle-thumb-color: var(--ds-on-accent);}
+body.theme-dark .attachments-gallery .download-attachment-item {--checkbox-marker-color: var(--ds-on-accent);}
 body.theme-dark :is(
   .tag-pane-tag.is-active,
   .tag-pane-tag.is-active .tree-item-flair,
@@ -97,6 +105,9 @@ body.theme-dark :is(
   .modal-sidebar-list-item.is-active .u-muted,
   .modal-sidebar-list-item.is-active .collapse-icon,
   .modal-sidebar-list-item.is-active .collapse-icon svg,
+  .sync-history-list-item-header.is-active,
+  .sync-history-list-item-header.is-active:hover,
+  .sync-history-list-item-header.is-active :is(.collapse-icon,.collapse-icon svg,.tree-item-flair:hover),
   .flair.mod-pop,
   .tree-item-self.is-being-dragged,
   .tree-item-self.is-being-dragged :is(.nav-file-tag,.tree-item-flair,.tree-item-icon,.collapse-icon,.collapse-icon svg),
@@ -114,14 +125,17 @@ body.theme-dark :is(
   --nav-collapse-icon-color-collapsed: var(--ds-on-accent);
 }
 
-/* macOS Settings dropdowns use a transparent borderless label with a pill chevron;
+/* macOS Settings dropdowns & comboboxes use a transparent borderless label with a pill chevron;
    suppress the global --input-shadow at rest/hover while preserving keyboard :focus-visible rings. */
 body.mod-macos:not(.is-mobile) .modal.mod-settings {--dropdown-icon-background: var(--ds-surface-hover);}
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:not(:focus-visible),
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover:not(:focus-visible) {box-shadow: none;}
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:focus-visible {box-shadow: 0 0 0 2px var(--ds-accent);}
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):not(:focus-visible),
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):hover:not(:focus-visible) {box-shadow: none;}
+body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):focus-visible {box-shadow: 0 0 0 2px var(--ds-accent);}
 
 @media (forced-colors: active) {
   button.mod-cta,
   .workspace-split.mod-sidedock .search-input-container input {border: 1px solid ButtonBorder;}
+  .clickable-icon:focus-visible,
+  .workspace-split.mod-sidedock .search-input-container input:focus-visible,
+  body.mod-macos:not(.is-mobile) .modal.mod-settings :is(select.dropdown,.combobox-button):focus-visible {outline: 2px solid Highlight;outline-offset: 2px;}
 }

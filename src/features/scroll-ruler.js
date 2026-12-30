@@ -262,7 +262,12 @@ class ScrollRuler extends Component{
   flushMemory(entry){
     if(entry.memoryTimer){entry.win.clearTimeout?.(entry.memoryTimer);entry.memoryTimer=0;}
     const pending=entry.pendingMemory;entry.pendingMemory=null;
-    if(pending&&typeof this.plugin.saveReading==='function')this.plugin.saveReading(pending.path,pending.sample);
+    if(pending&&typeof this.plugin.saveReading==='function'){
+      this.plugin.saveReading(pending.path,pending.sample);
+      if(pending.sample===null&&pending.path===entry.filePath){
+        entry.savedMemory=null;entry.resumeFraction=null;entry.resume.hidden=true;
+      }
+    }
   }
   syncTicks(entry,height){
     if(!(height>0))return;
@@ -305,7 +310,7 @@ class ScrollRuler extends Component{
     const progress=s?progressOf(s.scrollTop,s.scrollHeight,s.clientHeight):null;
     entry.lastProgress=progress;
     entry.el.classList.toggle('is-idle',progress===null);
-    if(progress===null){entry.resume.hidden=true;return;}
+    if(progress===null){entry.resumeFraction=null;entry.resume.hidden=true;return;}
     entry.knob.style.top=`${(progress*100).toFixed(2)}%`;entry.label.textContent=progress.toFixed(2);
     const height=entry.el.getBoundingClientRect().height;
     this.syncTicks(entry,height);
@@ -351,7 +356,7 @@ class ScrollRuler extends Component{
       }
       const avgH=cntH>0?sumH/cntH:0;
       const estH=x=>isHidden(x)?0:(x.height>0?x.height:((x.computed===false||!x.el?.isConnected)&&avgH>0?avgH:0));
-      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${sections.length}:${hiddenMask}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
+      const sig=`${view.file?.path||''}:${s.clientWidth||0}:${Math.round(height)}:${sections.length}:${hiddenMask}:${headings.map(h=>`${h.line}:${h.level}`).join(',')}`;
       if(entry&&entry.sectionSig!==sig){entry.sectionSig=sig;entry.knownStarts.clear();}
       const known=entry?entry.knownStarts:new Map();
       sections.forEach((x,idx)=>{
@@ -394,15 +399,17 @@ class ScrollRuler extends Component{
     return entry.el.getBoundingClientRect().left-(column.getBoundingClientRect().right-pad);
   }
   updateHeadings(view,entry,s,progress,height=entry.el.getBoundingClientRect().height){
-    const headings=this.showHeadings()?this.headings(view):[];
+    const show=this.showHeadings();
+    const headings=(show||this.memoryEnabled())?this.headings(view):[];
     if(!headings.length){this.clearHeadings(entry);return {headings:[],fractions:[],current:-1};}
+    const fractions=this.fractions(view,s,headings);
+    const current=currentHeading(fractions,progress);
+    if(!show){this.clearHeadings(entry);return {headings,fractions,current};}
     const margin=this.margin(entry,s),compact=margin<MIN_MARGIN;
     entry.el.classList.toggle('is-compact',compact);
     entry.heads.style.setProperty('--aw-heads-width',`${Math.round(compact?LIST_WIDTH:Math.min(LIST_WIDTH,margin-24))}px`);
     const hostW=view.contentEl?.clientWidth||0;
     if(hostW>0)entry.el.style.setProperty('--aw-panel-max',`${Math.max(120,Math.min(244,hostW-48))}px`);
-    const fractions=this.fractions(view,s,headings);
-    const current=currentHeading(fractions,progress);
     const doc=entry.el.ownerDocument;
     // Independent heading ticks stay visible on the rail even when narrow margins collapse text labels.
     entry.el.classList.toggle('has-headings',true);

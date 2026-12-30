@@ -414,7 +414,7 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   // 10. Round-5 guards: Dark Mode core accent controls contrast, clickable-icon hover preservation, macOS Settings dropdown, dark print <mark> & --code-tag, forced-colors, Decor RTL/mobile/z-index, Find bar transparency, --icon-color-active, unresolved/external links, and table add-btn border.
   assert.match(snippet,/body\.theme-dark :is\([\s\S]*?\.tag-pane-tag\.is-active[\s\S]*?\.flair\.mod-pop[\s\S]*?\) \{\s*color: var\(--ds-on-accent\);/);
   assert.match(snippet,/@media \(hover: hover\) \{\s*\.clickable-icon:not\(\.is-active,\.mod-warning,\.mod-cta,\.metadata-property-warning-icon,\[aria-disabled="true"\],:disabled\):hover/);
-  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown:not\(:focus-visible\)[\s\S]*?box-shadow: none;/);
+  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings :is\(select\.dropdown,\.combobox-button\):not\(:focus-visible\)[\s\S]*?box-shadow: none;/);
   assert.match(snippet,/--code-tag:#222;/);
   assert.match(snippet,/color-scheme:light;/);
   assert.match(snippet,/\.print \.markdown-preview-view mark \{color:var\(--ds-text\);\}/);
@@ -422,18 +422,18 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/--link-external-decoration: none;/);
   assert.match(snippet,/:is\(\.internal-link\.is-unresolved,\.cm-s-obsidian \.is-unresolved \.cm-underline,\.is-unresolved \.cm-underline\) \{text-decoration: underline dashed/);
   assert.match(snippet,/--table-add-button-border-width: 1px;/);
-  assert.match(snippet,/\.mod-active \.document-search-container \{background-color: transparent;\}/);
+  assert.match(snippet,/\.mod-active \.document-search-container \{background-color: var\(--ds-bg\);\}/);
   assert.match(plugin,/inset-inline-end: 28px;/);
   assert.match(plugin,/body\.is-mobile \.aw-decor,\s*body\.is-screenshotting \.aw-decor/);
   assert.match(plugin,/@media \(forced-colors:active\) \{[\s\S]*?\.aw-has-ruler \.aw-ruler \{display: none !important;\}/);
   // 11. Round-6 CSS guards: dark table drag handle token, macOS dropdown focus ring, LP/Properties/print unresolved links,
   //     dark active chevron/dragged tag contrast, library GIF/SVG contrast, forced-colors focus/bars, LP <hr>, double focus ring,
   //     diagram rows flow-root, ruler z-index, translucent graph-controls, annotation center filename truncation and RTL text-align.
-  assert.match(snippet,/body\.theme-dark \{\s*--table-drag-handle-color-active: var\(--ds-on-accent\);/);
-  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown:focus-visible \{box-shadow: 0 0 0 2px var\(--ds-accent\);\}/);
+  assert.match(snippet,/body\.theme-dark \{\s*--table-drag-handle-color-active: var\(--ds-on-accent\);\s*--checkbox-marker-color: var\(--ds-on-accent\);/);
+  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings :is\(select\.dropdown,\.combobox-button\):focus-visible \{box-shadow: 0 0 0 2px var\(--ds-accent\);\}/);
   assert.match(snippet,/--link-unresolved-decoration-style: dashed;/);
   assert.match(snippet,/\.metadata-property-value \.clickable-icon:not\([^)]*\):hover \{background-color: transparent;\}/);
-  assert.match(snippet,/button:not\(\.mod-cta,\.mod-warning,\.clickable-icon\):focus-visible \{box-shadow: none;outline: 2px solid var\(--ds-accent\);/);
+  assert.match(snippet,/button:where\(:not\(\.mod-cta,\.mod-warning,\.clickable-icon\)\):focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid var\(--ds-accent\);/);
   assert.match(snippet,/\.markdown-source-view\.mod-cm6 \.hr\.cm-line hr \{height:1px;border:0;background:linear-gradient/);
   assert.match(snippet,/\.graph-controls:not\(\.is-close\) \{\s*background: color-mix\(in srgb, var\(--ds-paper\) 84%, transparent\) !important;/);
   assert.match(plugin,/body\.theme-dark \.aw-lib-badges > \.aw-lib-kind-gif \{color: var\(--ds-on-accent, #18191c\);/);
@@ -441,9 +441,56 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(plugin,/\.aw-ac \.aw-ac-group-name \{[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
   assert.match(plugin,/\.aw-annot-pin \.aw-annot-text \{[\s\S]*?text-align: start;/);
   assert.match(plugin,/body:is\(\.theme-light,\.theme-dark\) \.aw-ruler \{[\s\S]*?z-index: 12;/);
-  assert.match(plugin,/\.aw-ruler:hover,body:is\(\.theme-light,\.theme-dark\) \.aw-ruler\.is-dragging \{opacity: 1;z-index: 110;\}/);
+  assert.match(plugin,/\.aw-ruler:hover,body:is\(\.theme-light,\.theme-dark\) \.aw-ruler\.is-dragging \{opacity: 1;z-index: 25;\}/);
   assert.match(plugin,/\.aw-view \.aw-segment-item\[aria-pressed="true"\] \{border:1px solid Highlight;/);
   assert.match(plugin,/button\.aw-figure-option\[aria-pressed="true"\] \{border:1px solid Highlight;/);
   const mat=fs.readFileSync(path.join(root,'src/styles/materials.css'),'utf8');
   assert.ok(mat.lastIndexOf('@media (forced-colors:active)')>mat.indexOf('border-color: transparent;'),'materials.css forced-colors block comes after transparent CTA border');
+});
+
+test('round-7 CSS guards: WCAG AA light tones, button focus/CTA loading, dark toggles/checkboxes/sync, RTL, mobile, print, forced-colors and PDF isolation',()=>{
+  const root=path.resolve(__dirname,'..');
+  const snippet=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8');
+  const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
+  const tokens=fs.readFileSync(path.join(root,'src/styles/tokens.css'),'utf8');
+
+  // CSS-9: All 7 light-mode tones meet WCAG AA (>= 4.5:1) against both cool (#f5f6f8) and warm (#fbf8ef) surfaces,
+  // and completed checklists use --ds-muted instead of low-contrast --ds-faint.
+  const lightBlock=tokens.slice(tokens.indexOf('body {'),tokens.indexOf('\n}',tokens.indexOf('body {')));
+  const lin=c=>{const s=c/255;return s<=0.03928?s/12.92:((s+0.055)/1.055)**2.4;};
+  const lum=([r,g,b])=>0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b);
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+  for(const role of ['accent','1','2','3','4','5','neutral','amber']){
+    const m=new RegExp(`--ds-tone-${role}:\\s*(\\d+),(\\d+),(\\d+);`).exec(lightBlock);
+    assert.ok(m,role);
+    const rgb=[Number(m[1]),Number(m[2]),Number(m[3])];
+    assert.ok(cr(rgb,[245,246,248])>=4.5,`light tone-${role} passes AA on cool #f5f6f8`);
+    assert.ok(cr(rgb,[251,248,239])>=4.5,`light tone-${role} passes AA on warm #fbf8ef`);
+  }
+  assert.match(snippet,/--checklist-done-color: var\(--ds-muted\);/);
+
+  // CSS-1, CSS-2, CSS-3, CSS-5, CSS-6, CSS-7, CSS-8, CSS-10, CSS-11, CSS-12, CSS-13, CSS-14, CSS-15, CSS-16.
+  assert.match(snippet,/code:last-child:not\(\.aw-diagram-inline-code\)/);
+  assert.match(snippet,/white-space: normal;overflow-wrap: anywhere;text-align: end;/);
+  assert.match(snippet,/:is\(\.markdown-rendered,\.markdown-source-view\) \.pdf-embed \{position:relative;z-index:1;isolation:isolate;\}/);
+  assert.match(snippet,/\.workspace \.workspace-split\.mod-sidedock \.workspace-tab-header:not\(\.is-active\):hover \{background: var\(--ds-surface-hover\);box-shadow: none;\}/);
+  assert.match(snippet,/button\.mod-cta \{[\s\S]*?--text-color: var\(--ds-on-accent\);/);
+  assert.match(snippet,/button\.mod-cta\.mod-loading \{color: transparent;\}/);
+  assert.match(snippet,/button\.mod-warning:focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid/);
+  assert.match(snippet,/body\.theme-dark \.checkbox-container\.is-enabled \{--toggle-thumb-color: var\(--ds-on-accent\);\}/);
+  assert.match(snippet,/body\.theme-dark \.attachments-gallery \.download-attachment-item \{--checkbox-marker-color: var\(--ds-on-accent\);\}/);
+  assert.match(snippet,/\.sync-history-list-item-header\.is-active/);
+  assert.match(snippet,/body\.is-mobile \.menu \{border: 0;\}/);
+  assert.match(snippet,/body\.is-mobile \.modal\.mod-settings \{--settings-background: var\(--ds-shell\);--setting-items-background: var\(--ds-paper\);\}/);
+  assert.match(snippet,/--aw-figure-align:left; --aw-figure-justify:left;/);
+  assert.match(snippet,/--aw-figure-align:right; --aw-figure-justify:right;/);
+  const print=snippet.slice(snippet.lastIndexOf('Source: src/styles/print.css'));
+  assert.match(print,/\.markdown-rendered hr,\s*\.markdown-source-view\.mod-cm6 \.hr\.cm-line hr \{height:0;border:0;border-top:1px solid #bbb;background:none;\}/);
+  assert.match(print,/\.markdown-rendered \.callout\[data-callout="figure"\]:is\(\[data-callout-metadata\^="grid-"\],\[data-callout-metadata\^="mosaic-"\]\) img:not\(\[width\]\) \{width:auto;margin-inline:auto;\}/);
+  assert.match(plugin,/\.aw-lib-modal \.aw-lib-nav\.is-prev \{inset-inline-start: 12px;\}/);
+  assert.match(plugin,/\.aw-lib-modal \.aw-lib-nav\.is-next \{inset-inline-end: 12px;\}/);
+  assert.match(plugin,/body\.mod-rtl button\.aw-figure-option\.aw-flip svg \{transform:none;\}/);
+  assert.match(plugin,/\.aw-annot\.aw-annot-in-margin \.aw-annot-pin \.aw-annot-text \{[\s\S]*?text-align: left;/);
+  assert.match(plugin,/@media \(forced-colors: active\) \{\s*\.aw-caret \{display: none !important;/);
+  assert.match(plugin,/\.aw-view :is\(button\.aw-cell,\.aw-legend i\)\.aw-level-4 \{border:1px solid Highlight;background:Highlight;\}/);
 });

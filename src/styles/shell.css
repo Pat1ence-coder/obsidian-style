@@ -77,7 +77,7 @@ body:is(.theme-light,.theme-dark) {
   --checkbox-color: var(--ds-warm);
   --checkbox-color-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --checkbox-border-color: var(--ds-rule);
-  --checklist-done-color: var(--ds-faint);
+  --checklist-done-color: var(--ds-muted);
   --tag-radius: 6px;
   --tag-padding-x: .45em;
   --tag-padding-y: .12em;
@@ -166,11 +166,13 @@ body:not(.is-mobile) .workspace-split.mod-root .view-header {margin: 0;padding: 
   color: var(--ds-muted);
 }
 /* Floating surfaces (menus, sheets, popovers, dialogs) stay opaque with a crisp rim and shadow; no CSS blur. */
-:is(.menu,.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {
+:is(.menu:not(.mod-sheet),.suggestion-container,.prompt,.popover.hover-popover,.modal,.notice) {
   border: 1px solid var(--ds-glass-edge);
   background: var(--ds-frost);
   box-shadow: var(--ds-glass-highlight), var(--ds-elev-3);
 }
+body.is-mobile .menu {border: 0;}
+body.is-mobile .modal.mod-settings {--settings-background: var(--ds-shell);--setting-items-background: var(--ds-paper);}
 .modal {border-radius: var(--ds-radius-card);}
 .notice {color: var(--ds-text);}
 .notice :is(a,.notice-message) {color: inherit;}

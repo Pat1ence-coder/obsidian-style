@@ -24,7 +24,8 @@ body:is(.theme-light,.theme-dark) .aw-ruler {
   transition: opacity 160ms ease;
 }
 body:is(.theme-light,.theme-dark) .aw-ruler.has-ticks {background: none;}
-body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;z-index: 110;}
+/* Stay above figure/table chrome (5) and isolated PDF embeds (1), but strictly below Find/Replace (30) and popovers (60+). */
+body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;z-index: 25;}
 body:is(.theme-light,.theme-dark) .aw-ruler.is-idle {display: none;}
 
 /* Discrete 2D wave ticks (strictly 2D translateX, no will-change or 3D layers). */

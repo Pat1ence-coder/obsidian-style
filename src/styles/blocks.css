@@ -54,8 +54,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"] > .callout-content > ul > li > p {margin: 0;}
 .callout[data-callout="diagram"] > .callout-content > ul > li > strong:first-of-type,
 .callout[data-callout="diagram"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: block;margin-bottom: 4px;color: var(--ds-heading);font-size: 15px;font-weight: 650;}
-.callout[data-callout="diagram"] > .callout-content > ul > li > code:last-child,
-.callout[data-callout="diagram"] > .callout-content > ul > li > p:last-of-type > code:last-child {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-muted);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
+.callout[data-callout="diagram"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+.callout[data-callout="diagram"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-muted);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul {flex-direction: column;align-items: stretch;gap: 8px;}
 /* Rows layout uses flow-root instead of flex so inline formatting (*em*, [[links]], **bold**)
    flows naturally as one sentence instead of splitting into 18px-gapped flex columns. */
@@ -63,15 +63,15 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {position: absolute;inset-inline-start: 16px;top: 19px;margin: 0;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: inline-block;min-width: 7em;margin: 0;margin-inline-end: 14px;font-family: var(--ds-font-mono);font-size: 13px;letter-spacing: .08em;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: inline-end;display: inline;margin: 2px 0 0;margin-inline-start: 14px;white-space: nowrap;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {float: inline-end;display: inline;max-width: 100%;margin: 2px 0 0;margin-inline-start: 14px;white-space: normal;overflow-wrap: anywhere;text-align: end;}
 @container (max-width: 440px) {
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {padding-block: 12px;padding-inline: 32px 14px;}
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {inset-inline-start: 13px;}
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
   .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {min-width: 0;margin-inline-end: 10px;}
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: none;display: inline-block;margin-top: 0;margin-inline-start: 8px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child:not(.aw-diagram-inline-code),
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child:not(.aw-diagram-inline-code) {float: none;display: inline-block;margin-top: 0;margin-inline-start: 8px;text-align: start;}
 }
 .callout[data-callout="diagram"] > .callout-content > p {margin: 14px 0 0;text-align: center;font-size: 11px;color: var(--ds-muted);}
 @media print {

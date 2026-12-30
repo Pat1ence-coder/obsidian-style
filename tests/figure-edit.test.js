@@ -356,7 +356,7 @@ test('single-clicking resize handle on an unsized wide image never jumps or writ
   assert.match(toolsCss,/\.aw-figure-grip \{\s*position:absolute;left:8px;bottom:8px;/);
   assert.match(toolsCss,/\[data-callout-metadata="right"\] \.aw-figure-grip \{left:auto;right:8px;\}/);
   const figCss=fs.readFileSync(path.join(__dirname,'../src/styles/figures.css'),'utf8');
-  assert.match(figCss,/\[data-callout-metadata\^="mosaic-"\] > \.callout-content > p:first-of-type > \.image-embed:first-of-type \{grid-column:1;grid-row:span 2;\}/);
+  assert.match(figCss,/\[data-callout-metadata\^="mosaic-"\] > \.callout-content > p:first-of-type > :is\(\.image-embed,img\):first-child \{grid-column:1;grid-row:span 2;\}/);
 });
 
 test('round-2 figure guards: bracketed alt text, unload DOM cleanup, nested callout exclusion and CSS specificity',()=>{
@@ -508,4 +508,68 @@ test('round-6 figure guards: multi-figure list at lineStart 0 edits Fig 2 withou
   assert.equal(await tools.edit(fig2,(ls,blk)=>E.setMeta(ls,blk,'left')),true);
   assert.match(disk,/^- > \[!figure\|center\] Fig 1/m,'Fig 1 stays center');
   assert.match(disk,/^- > \[!figure\|left\] Fig 2/m,'Fig 2 becomes left');
+});
+
+test('round-7 figure guards: adjacent non-figure callout boundary, commented/code embeds, list-indented code fences, and diagram mid-sentence code',()=>{
+  // 1. JS-1a: findBlock stops at adjacent > [!note] instead of swallowing its images.
+  const adjacent=[
+    '> [!figure|center] 图 1',
+    '> ![[real.png|400]]',
+    '> [!note] 普通提示',
+    '> ![[note-img.png|200]]',
+  ];
+  const b1=E.findBlock(adjacent,0);
+  assert.equal(b1.end,1);
+  assert.deepEqual(b1.images,[{line:1,at:0,width:400}]);
+  assert.equal(E.findBlock(adjacent,3),null,'lines inside adjacent [!note] never resolve to preceding figure');
+
+  // 2. JS-1b: commented (%% / <!--) and inline-code embeds inside a figure are ignored when indexing, resizing, and reordering.
+  const commented=[
+    '> [!figure|grid-2] 图 2',
+    '> %% ![[draft.png|100]] %% ![[live1.png|200]]',
+    '> `![[code.png]]` <!-- ![[html.png]] --> ![[live2.png|300]]',
+    '> %%',
+    '> ![[multi-draft.png]]',
+    '> %%',
+  ];
+  const b2=E.findBlock(commented,0);
+  assert.deepEqual(b2.images,[{line:1,at:0,width:200},{line:2,at:0,width:300}]);
+  assert.equal(E.setWidth(commented,b2,0,480)[1],'> %% ![[draft.png|100]] %% ![[live1.png|480]]');
+  assert.equal(E.setWidth(commented,b2,1,360)[2],'> `![[code.png]]` <!-- ![[html.png]] --> ![[live2.png|360]]');
+  const shared=[
+    '> [!figure|grid-2] 同行混合',
+    '> %% ![[draft.png]] %% ![[a.png|200]] ![[b.png|300]]',
+  ];
+  const bShared=E.findBlock(shared,0);
+  assert.deepEqual(bShared.images,[{line:1,at:0,width:200},{line:1,at:1,width:300}]);
+  assert.equal(E.moveImage(shared,bShared,0,1)[1],'> %% ![[draft.png]] %% ![[b.png|300]] ![[a.png|200]]');
+
+  // 3. JS-8: list-indented code fences (- ```md / 1. ```md) never leak example figures into findBlocksInRange.
+  const fencedList=[
+    '- ```md',
+    '  > [!figure|center] 示例',
+    '  > ![[example.png]]',
+    '  ```',
+    '- > [!figure|center] 真图',
+    '  > ![[real.png|320]]',
+  ];
+  const found=E.findBlocksInRange(fencedList,0,fencedList.length-1);
+  assert.equal(found.length,1);
+  assert.equal(found[0].start,4);
+  assert.equal(found[0].caption,' 真图');
+
+  // 4. CSS-1: markDiagramInlineCode marks mid-sentence <code> with aw-diagram-inline-code while keeping trailing badge codes unmarked.
+  const {markDiagramInlineCode}=loadTools();
+  const mkCode=nextSibling=>{
+    const set=new Set();
+    return {tagName:'CODE',nextSibling,classList:{toggle:(c,on)=>on?set.add(c):set.delete(c),has:c=>set.has(c)}};
+  };
+  const midCode=mkCode({nodeType:3,textContent:' to bundle CSS.'});
+  const tailCode=mkCode(null);
+  const beforeUlCode=mkCode({nodeType:3,textContent:'\n',nextSibling:{nodeType:1,tagName:'UL'}});
+  const diagram={querySelectorAll:()=>[midCode,tailCode,beforeUlCode]};
+  markDiagramInlineCode({querySelectorAll:()=>[diagram],matches:()=>false});
+  assert.equal(midCode.classList.has('aw-diagram-inline-code'),true);
+  assert.equal(tailCode.classList.has('aw-diagram-inline-code'),false);
+  assert.equal(beforeUlCode.classList.has('aw-diagram-inline-code'),false);
 });

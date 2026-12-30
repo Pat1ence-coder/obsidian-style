@@ -61,7 +61,7 @@
     background: var(--ds-glass-paper-grain) 0 0 / 200px 200px repeat;
   }
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .workspace {background: transparent;}
-  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: transparent;}
+  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: var(--ds-bg);}
 }
 
 /* -------------------------------------------------------------------------- */
