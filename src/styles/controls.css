@@ -17,9 +17,9 @@ body:is(.theme-light,.theme-dark) {
 body:is(.theme-light,.theme-dark):not(.mod-rtl) {--nav-item-padding: 6px 12px 6px 22px;}
 body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px;}
 
-/* Icon buttons: quiet neutral wash on hover, no bright accent tint. */
-.clickable-icon:hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
-.clickable-icon:hover svg {color: var(--ds-heading);}
+/* Icon buttons: quiet neutral wash on hover without clobbering warning, active, CTA or disabled colors. */
+.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
+.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover svg {color: inherit;}
 
 /* Left icon rail: compact, unframed tiles. */
 .workspace-ribbon:is(.mod-left,.mod-primary) .side-dock-ribbon-action {width: 32px;height: 32px;padding: 0;border-radius: 8px;}
@@ -73,3 +73,33 @@ button.mod-cta {
 }
 button.mod-cta:hover {background: var(--ds-accent-hover);}
 button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible,button.mod-cta:focus-visible {outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+
+/* Dark Mode: core Obsidian controls filled with light --interactive-accent use dark --ds-on-accent (6.22:1),
+   while keeping --text-on-accent: #fff intact for dark-canvas labels. */
+body.theme-dark :is(
+  .tag-pane-tag.is-active,
+  .tag-pane-tag.is-active .tree-item-flair,
+  .setting-group-filter.is-active,
+  .setting-group-filter.is-active:hover,
+  .setting-hotkey.mod-active,
+  .setting-item-control.mod-hotkey input:focus,
+  .modal-sidebar-list-item.is-active,
+  .modal-sidebar-list-item.is-active .u-muted,
+  .flair.mod-pop,
+  .tree-item-self.is-being-dragged,
+  .table-col-drag-ghost,
+  .table-row-drag-handle:active,
+  .table-col-drag-handle:active,
+  .cm-animate-fat-cursor
+) {color: var(--ds-on-accent);}
+
+/* macOS Settings dropdowns use a transparent borderless label with a pill chevron;
+   suppress the global --input-shadow and soften the chevron background on macOS Settings. */
+body.mod-macos:not(.is-mobile) .modal.mod-settings {--dropdown-icon-background: var(--ds-surface-hover);}
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown,
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover {box-shadow: none;}
+
+@media (forced-colors: active) {
+  button.mod-cta,
+  .workspace-split.mod-sidedock .search-input-container input {border: 1px solid ButtonBorder;}
+}

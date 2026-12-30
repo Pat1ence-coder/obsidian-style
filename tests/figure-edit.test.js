@@ -429,3 +429,51 @@ test('round-4 figure guards: mixed CRLF/LF Reading View edit succeeds and preser
   tools.onClick({detail:0,preventDefault(){},stopPropagation(){},target:{closest:sel=>sel==='.aw-figure-option'?{dataset:{awMeta:'right'},getAttribute:()=>'false',closest:()=>fig}:null}});
   assert.equal(kbMeta,'> [!figure|right]');
 });
+
+test('round-5 figure guards: native ![300](a.png), spaces around x, escaped pipe \\|, WxH preservation, list figures and folded callouts',async()=>{
+  const F=require('../src/features/figure-format');
+  // 1. Pipe-less ![300](a.png), spaces around x, and table-escaped \| never corrupt Markdown.
+  assert.equal(F.imagesIn('![300](a.png)')[0].width,300);
+  assert.equal(F.imagesIn('![300x200](a.png)')[0].size,'300x200');
+  assert.equal(F.replaceWidth('![300](a.png)',500),'![500](a.png)');
+  assert.equal(F.replaceWidth('![300](a.png)',null),'![](a.png)');
+  assert.equal(F.replaceWidth('![[a.png|300 x 200]]',500),'![[a.png|500]]');
+  assert.equal(F.replaceWidth('![[a.png|300 x 200]]',null),'![[a.png]]');
+  assert.equal(F.replaceWidth('![alt\\|300](a.png)',500),'![alt\\|500](a.png)');
+  assert.equal(F.replaceWidth('![alt\\|300](a.png)',null),'![alt](a.png)');
+  assert.equal(F.replaceWidth('![[a.png\\|300]]',null),'![[a.png]]');
+  assert.equal(F.figureMarkdown('![[a.png|300x200]]','','300x200','center'),'> [!figure|center]\n> ![[a.png|300x200]]');
+
+  // 2. List figures (- > [!figure] and indented list figure) locate & edit in Reading View.
+  const listLines=['- 第一项','  > [!figure|center] 图 1','  > ![[a.png|240]]','','- > [!figure|center] 图 2','  > ![[b.png|240]]'];
+  const b2=E.findBlock(listLines,4);
+  assert.equal(b2?.start,4);assert.equal(b2?.prefix,'- > ');
+  assert.equal(E.setMeta(listLines,b2,'left')[4],'- > [!figure|left] 图 2');
+  const inRange=E.findBlocksInRange(listLines,0,5);
+  assert.equal(inRange.length,2);assert.equal(inRange[0].start,1);assert.equal(inRange[1].start,4);
+
+  const {FigureTools,TFile}=loadTools();
+  let disk=listLines.join('\n')+'\n';
+  const file=new TFile('list-fig.md');
+  const tools=new FigureTools({
+    app:{
+      workspace:{on(){},getLeavesOfType:()=>[{view:{file,containerEl:{contains:()=>true}}}]},
+      vault:{async process(_f,fn){disk=fn(disk);}},
+    },
+    data:{settings:{figureTools:true}},
+  });
+  const fig1={closest:()=>null},fig2={closest:()=>null};
+  const sectionEl={matches:()=>false,querySelectorAll:()=>[fig1,fig2]};
+  tools.contexts.set(fig1,{ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:5,text:disk})},el:sectionEl});
+  tools.contexts.set(fig2,{ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:5,text:disk})},el:sectionEl});
+  assert.equal(await tools.edit(fig1,(ls,blk)=>E.setMeta(ls,blk,'left')),true);
+  assert.match(disk,/  > \[!figure\|left\] 图 1/);
+  assert.equal(await tools.edit(fig2,(ls,blk)=>E.setMeta(ls,blk,'right')),true);
+  assert.match(disk,/- > \[!figure\|right\] 图 2/);
+
+  // 3. Folded figure callouts keep untitled collapsible header visible and hide hover bar while collapsed.
+  const figCss=fs.readFileSync(path.join(__dirname,'../src/styles/figures.css'),'utf8');
+  assert.match(figCss,/\.callout\[data-callout="figure"\]\.aw-figure-untitled:not\(\.is-collapsible\) > \.callout-title \{display:none;\}/);
+  const toolsCss=fs.readFileSync(path.join(__dirname,'../src/styles/figure-tools.css'),'utf8');
+  assert.match(toolsCss,/\.callout\[data-callout="figure"\]\.is-collapsed > \.aw-figure-bar \{display:none;\}/);
+});

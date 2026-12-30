@@ -361,35 +361,50 @@ class LibraryView extends ItemView{
       void this.ingestHere(imgs);
     });
 
-    const win=doc.defaultView||window;
-    // More cards as the end comes near; observing again re-checks after a page is added.
-    this.more=new win.IntersectionObserver(entries=>{
-      if(entries.some(e=>e.isIntersecting)&&this.shown<this.list.length){this.loadMore();this.more.unobserve(this.moreEl);this.more.observe(this.moreEl);}
-    },{root:this.mainEl,rootMargin:'800px 0px'});
-    this.more.observe(this.moreEl);
-    // A wider or narrower pane changes the number of columns; a pane shown again catches up.
-    this.resize=new win.ResizeObserver(()=>{
-      if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
-      if(this.stale){this.stale=false;this.refresh();return;}
-      if(this.columns()!==this.cols.length)this.relayout();
-    });
-    this.resize.observe(this.mainEl);
+    this.bindWindowObservers(doc);
     this.syncControls();
     this.refresh(true);
+  }
+  bindWindowObservers(doc){
+    if(!doc||!this.mainEl||!this.moreEl)return;
+    const win=doc.defaultView||window;
+    this.more?.disconnect();this.resize?.disconnect();
+    this.more=null;this.resize=null;
+    if(typeof win?.IntersectionObserver==='function'){
+      // More cards as the end comes near; observing again re-checks after a page is added.
+      this.more=new win.IntersectionObserver(entries=>{
+        if(entries.some(e=>e.isIntersecting)&&this.shown<this.list.length){this.loadMore();this.more?.unobserve(this.moreEl);this.more?.observe(this.moreEl);}
+      },{root:this.mainEl,rootMargin:'800px 0px'});
+      this.more.observe(this.moreEl);
+    }
+    if(typeof win?.ResizeObserver==='function'){
+      // A wider or narrower pane changes the number of columns; a pane shown again catches up.
+      this.resize=new win.ResizeObserver(()=>{
+        if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
+        if(this.stale){this.stale=false;this.refresh();return;}
+        if(this.columns()!==this.cols.length)this.relayout();
+      });
+      this.resize.observe(this.mainEl);
+    }
   }
   syncPasteDoc(){
     const doc=this.contentEl?.ownerDocument;
     if(!doc||!this.onPaste||doc===this.pasteDoc)return;
+    const moved=Boolean(this.pasteDoc);
     this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
     this.pasteDoc=doc;
     doc.addEventListener?.('paste',this.onPaste);
+    if(moved){
+      this.bindWindowObservers(doc);
+      this.scheduleRelayout();
+    }
   }
   async onClose(){
     this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
     this.pasteDoc=null;this.onPaste=null;
     window.clearTimeout(this.typingTimer);this.typingTimer=0;
     window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
-    this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();
+    this.more?.disconnect();this.resize?.disconnect();this.more=null;this.resize=null;this.cards.clear();this.gridEl=null;this.contentEl.empty();
   }
   saveState(){this.app.workspace.requestSaveLayout?.();}
   ingestHere(files){
@@ -723,24 +738,24 @@ class LibraryView extends ItemView{
 // tag editor, note references, and direct insert/open actions.
 class ImagePreviewModal extends Modal{
   constructor(view,path){
-    super(view.app);this.view=view;this.library=view.library;
-    this.path=path;this.zoomed=false;
+    super(view.app);this.app=view.app;this.view=view;this.library=view.library;
+    this.path=path;this.zoomed=false;this.vaultRefs=[];
   }
   pool(){
     const list=this.view.list;
     if(list.some(i=>i.path===this.path))return list;
     const one=this.library.items().find(i=>i.path===this.path);
-    return one?[one]:list;
+    return one?[one]:[];
   }
   current(){
     const pool=this.pool(),idx=pool.findIndex(i=>i.path===this.path);
-    const item=pool[idx>=0?idx:0]||this.library.items().find(i=>i.path===this.path)||null;
-    if(item)this.path=item.path;
-    return {item,pool,index:Math.max(0,idx)};
+    if(idx>=0)return {item:pool[idx],pool,index:idx};
+    const item=this.library.items().find(i=>i.path===this.path)||null;
+    return {item,pool,index:-1};
   }
   step(delta){
     const {pool,index}=this.current();
-    if(pool.length<=1)return;
+    if(index<0||pool.length<=1)return;
     const next=(index+delta+pool.length)%pool.length;
     this.path=pool[next].path;this.zoomed=false;
     this.render();
@@ -749,6 +764,15 @@ class ImagePreviewModal extends Modal{
     const el=this.contentEl,doc=el.ownerDocument;
     this.modalEl?.classList?.add?.('aw-lib-modal','aw-lib-lightbox-modal');
     el.addClass('aw-lib-modal');el.addClass('aw-lib-lightbox');
+    if(typeof this.app?.vault?.on==='function'){
+      this.vaultRefs.push(
+        this.app.vault.on('delete',file=>{if(file?.path===this.path)this.close();}),
+        this.app.vault.on('rename',(file,oldPath)=>{
+          if(oldPath!==this.path)return;
+          this.path=file.path;this.render();
+        }),
+      );
+    }
     this.onKey=event=>{
       const modals=doc.querySelectorAll?.('.modal-container');
       if(modals&&modals.length>1)return;
@@ -759,7 +783,8 @@ class ImagePreviewModal extends Modal{
       else if(/^[0-5]$/.test(event.key)&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
         event.preventDefault();
         const n=Number(event.key),cur=this.current().item;
-        if(cur){this.library.setRating(cur.path,cur.rating===n?0:n);this.render();}
+        if(!cur||!this.library.file(cur.path)){this.close();return;}
+        this.library.setRating(cur.path,cur.rating===n?0:n);this.render();
       }
     };
     doc.addEventListener?.('keydown',this.onKey);
@@ -800,7 +825,10 @@ class ImagePreviewModal extends Modal{
     const starRow=rateSec.createDiv({cls:'aw-lib-inspect-stars'});
     for(let n=1;n<=5;n++){
       const b=starRow.createEl('button',{cls:'aw-lib-inspect-star'+(n<=item.rating?' is-on':''),text:'★',attr:{type:'button','aria-label':`${n} 星`}});
-      b.addEventListener('click',()=>{this.library.setRating(item.path,item.rating===n?0:n);this.render();});
+      b.addEventListener('click',()=>{
+        if(!this.library.file(item.path)){this.close();return;}
+        this.library.setRating(item.path,item.rating===n?0:n);this.render();
+      });
     }
 
     const palSec=side.createDiv({cls:'aw-lib-inspect-sec'});
@@ -882,6 +910,8 @@ class ImagePreviewModal extends Modal{
     tabBtn.addEventListener('click',()=>{this.view.openFile(item.path);this.close();});
   }
   onClose(){
+    for(const ref of this.vaultRefs||[])this.app?.vault?.offref?.(ref);
+    this.vaultRefs=[];
     this.contentEl.ownerDocument?.removeEventListener?.('keydown',this.onKey);
     this.contentEl.empty();
   }

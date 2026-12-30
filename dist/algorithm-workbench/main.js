@@ -152,6 +152,11 @@ class WorkbenchPlugin extends Plugin {
       this.scheduleRefresh();
     }));
     this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
+      if(this.freshNotes?.has(oldPath)){
+        const at=this.freshNotes.get(oldPath);
+        this.freshNotes.delete(oldPath);
+        if(file instanceof TFile&&file.extension==='md')this.freshNotes.set(file.path,at);
+      }
       Core.renamePath(this.data,oldPath,file.path);
       this.scrollRuler?.renamePath?.(oldPath,file.path);
       if(file instanceof TFile&&Core.isExcluded(file.path,this.data.settings.excludedFolders)){
@@ -517,27 +522,71 @@ function ensureDay(data, date) {
 }
 // Editing time: minutes containing edits, plus pauses of at most IDLE_GAP minutes
 // between them. Once a continuous session reaches FOCUS_SPAN it all counts as focus.
+// Sessions split cleanly at local midnight so Day 1 focus/minutes never spill into Day 2.
 function recordActivity(data, session, now = Date.now()) {
   const minute = Math.floor(now/60000), gap = session.last == null ? Infinity : minute-session.last;
   if (gap <= 0) { if (gap < 0) session.last = minute; return 0; }
-  const added = gap <= IDLE_GAP ? gap : 1;
-  session.span = gap <= IDLE_GAP ? (session.span||0)+gap : 1; session.last = minute;
-  const day = ensureDay(data,dayKey(new Date(now)));
+  const date = dayKey(new Date(now));
+  const prevDate = session.day || (session.last != null ? dayKey(new Date(session.last * 60000)) : null);
+  const continuous = (!prevDate || prevDate === date) && gap <= IDLE_GAP;
+  const added = continuous ? gap : 1;
+  session.span = continuous ? (session.span||0)+gap : 1;
+  session.last = minute;
+  session.day = date;
+  const day = ensureDay(data, date);
   day.minutes = (day.minutes||0)+added;
   const focus = session.span < FOCUS_SPAN ? 0 : session.span-added < FOCUS_SPAN ? session.span : added;
   if (focus) day.focus = (day.focus||0)+focus;
   return added;
 }
-const TASK_DONE = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\]/gm;
+const TASK_DONE_LINE = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)/;
+const TASK_DONE_TEST = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)/m;
 function doneTasks(doc, ranges) {
-  let total = 0, start = -1, end = -1;
-  const flush = () => { if (end >= 0) total += (doc.sliceString(start,end).match(TASK_DONE)||[]).length; };
+  const spans = [];
+  let start = -1, end = -1;
+  const push = () => { if (end >= 0) spans.push([start, end]); };
   for (const [from,to] of ranges) {
     const a = doc.lineAt(from).from, b = doc.lineAt(to).to;
     if (a <= end) { end = Math.max(end,b); continue; }
-    flush(); start = a; end = b;
+    push(); start = a; end = b;
   }
-  flush(); return total;
+  push();
+  if (!spans.length) return 0;
+  // Fast path: skip prefix scan when no touched line looks like a completed task.
+  let hasCandidate = false;
+  for (const [a,b] of spans) {
+    if (TASK_DONE_TEST.test(doc.sliceString(a,b))) { hasCandidate = true; break; }
+  }
+  if (!hasCandidate) return 0;
+  // Scan from line 0 through the last touched line to exclude YAML front matter and fenced code.
+  const maxEnd = spans[spans.length-1][1];
+  const lines = doc.sliceString(0, maxEnd).split('\n');
+  let i = 0, pos = 0, fence = null, total = 0;
+  if (lines[0]?.replace(/\r$/,'').trim() === '---') {
+    let close = 1;
+    while (close < lines.length && !/^(?:---|\.\.\.)\s*$/.test(lines[close].replace(/\r$/,''))) close++;
+    if (close < lines.length) {
+      for (let k = 0; k <= close; k++) pos += lines[k].length + 1;
+      i = close + 1;
+    }
+  }
+  for (; i < lines.length; i++) {
+    const raw = lines[i], lineFrom = pos, lineTo = pos + raw.length;
+    pos = lineTo + 1;
+    const clean = raw.replace(/\r$/,'');
+    const quotePrefix = /^(?:\s*>)*/.exec(clean)[0], quoteDepth = (quotePrefix.match(/>/g)||[]).length;
+    const body = clean.slice(quotePrefix.length);
+    if (fence) {
+      if (quoteDepth < fence.quotes) { fence = null; }
+      else if (new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)) { fence = null; continue; }
+      else continue;
+    }
+    const open = /^\s*(`{3,}|~{3,})(.*)$/.exec(body);
+    if (open && !(open[1][0]==='`' && open[2].includes('`'))) { fence = {char:open[1][0],len:open[1].length,quotes:quoteDepth}; continue; }
+    if (!TASK_DONE_LINE.test(clean)) continue;
+    if (spans.some(([a,b]) => lineFrom >= a && lineFrom <= b)) total++;
+  }
+  return total;
 }
 // Net change of checked task lines, reading only the lines a transaction touched.
 function taskDelta(tr) {
@@ -1229,7 +1278,14 @@ function months(data,now=new Date()){
 }
 
 class WorkbenchView extends ItemView{
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.selectedDate=Core.dayKey();this.tab='board';this.weekOffset=0;this.creatingNote=false;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.lastToday=Core.dayKey();this.selectedDate=this.lastToday;this.tab='board';this.weekOffset=0;this.creatingNote=false;this.exportingCsv=false;}
+  syncToday(){
+    const today=Core.dayKey();
+    if(this.lastToday&&today!==this.lastToday){
+      if(this.selectedDate===this.lastToday)this.selectedDate=today;
+      this.lastToday=today;
+    }
+  }
   getViewType(){return VIEW;}
   getDisplayText(){return NAME;}
   getIcon(){return viewIcon();}
@@ -1245,6 +1301,7 @@ class WorkbenchView extends ItemView{
   }
   refresh(){
     if(this.contentEl.getClientRects().length===0)return;
+    this.syncToday();
     if(this.renderStamp!==this.stamp()||this.tab==='monthly'||this.tab==='weekly'){this.render();return;}
     if(this.statNumbers){
       const values=overview(this.plugin.data);
@@ -1258,6 +1315,7 @@ class WorkbenchView extends ItemView{
     if(this.dayEl&&this.dayStamp!==this.daySignature())this.renderDay();
   }
   render(){
+    this.syncToday();
     const active=this.contentEl.ownerDocument.activeElement;
     const focusDate=active?.dataset?.awDate,focusKey=active?.dataset?.awFocus;
     const scrollTop=this.contentEl.scrollTop;
@@ -1655,11 +1713,13 @@ class WorkbenchView extends ItemView{
     catch{new Notice('复制周报失败。');return false;}
   }
   async exportCSV(){
+    if(this.exportingCsv)return;this.exportingCsv=true;
     const vault=this.app.vault,stamp=Core.dayKey().replace(/-/g,'');
     let path=`${NAME}-${stamp}.csv`;
     for(let i=2;vault.getAbstractFileByPath(path);i++)path=`${NAME}-${stamp}-${i}.csv`;
     try{await vault.create(path,csv(this.plugin.data));new Notice(`已导出到笔记库根目录：${path}`);}
     catch{new Notice('导出失败，请检查笔记库写入权限。');}
+    finally{this.exportingCsv=false;}
   }
   async newNote(){
     if(this.creatingNote)return;this.creatingNote=true;
@@ -1736,7 +1796,8 @@ class FolderNotes extends Component {
   handleClick(event) {
     if(this.stopped || !this.plugin.data.settings.folderNotes || event.button!==0 || event.defaultPrevented)return;
     const target=event.target?.closest ? event.target : event.target?.parentElement;
-    if(!target?.closest('.workspace-leaf-content[data-type="file-explorer"]'))return;
+    const pane=target?.closest('.workspace-leaf-content[data-type="file-explorer"]');
+    if(!pane)return;
     const action=target.closest('.nav-header .nav-action-button');
     if(action && this.getFolder()){
       // Match icons, not translated labels or button positions. Only the file
@@ -1745,7 +1806,8 @@ class FolderNotes extends Component {
         : action.querySelector?.('.lucide-edit, .lucide-file-plus, .lucide-pen-line, .lucide-square-pen') ? 'note' : null;
       if(kind){
         event.preventDefault(); event.stopImmediatePropagation();
-        void this.createItem(kind); return;
+        const originLeaf=this.app.workspace.getLeavesOfType('file-explorer').find(l=>l.view?.containerEl===pane||l.view?.containerEl?.contains?.(pane))||null;
+        void this.createItem(kind,originLeaf); return;
       }
     }
     const row=target.closest('.nav-folder-title[data-path], .nav-file-title[data-path]');
@@ -1772,7 +1834,7 @@ class FolderNotes extends Component {
   }
   createNote(){return this.createItem('note');}
   createFolder(){return this.createItem('folder');}
-  async createItem(kind) {
+  async createItem(kind,originLeaf=null) {
     const folder=this.getFolder();
     if(!folder || this.creating)return;
     this.creating=true;
@@ -1792,12 +1854,18 @@ class FolderNotes extends Component {
       if(!created)throw Error('没有可用的名称');
       if(this.stopped)return;
       if(isFolder){
-        const explorer=this.app.workspace.getLeavesOfType('file-explorer')[0];
+        const leaves=this.app.workspace.getLeavesOfType('file-explorer');
+        const active=this.app.workspace.activeLeaf;
+        const explorer=(originLeaf&&leaves.includes(originLeaf)?originLeaf:null)
+          ||(active&&leaves.includes(active)?active:null)
+          ||leaves[0]||null;
         if(explorer){
           // Same file-explorer state used by the native new-folder action:
           // reveal the new folder and enter inline rename without opening a note.
           await explorer.setViewState({type:'file-explorer',state:{newFile:created.path},active:true});
           if(!this.stopped)await this.app.workspace.revealLeaf(explorer);
+        }else if(typeof this.app.workspace.ensureSideLeaf==='function'){
+          await this.app.workspace.ensureSideLeaf('file-explorer','left',{active:true,reveal:true,state:{newFile:created.path}});
         }
         this.plugin.scheduleRefresh();
       // As Obsidian's own new note: focused, in the editor, with the title selected for renaming.
@@ -1848,7 +1916,7 @@ class FigureModal extends Modal {
       this.from=curFrom;this.to=curTo;
       this.sources=selected.map(item=>({reference:item.text}));
       this.layout=selected.length>1?'grid-2':'single';
-      this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+      this.width=selected.length===1&&(selected[0].size||selected[0].width)?String(selected[0].size||selected[0].width):'640';
     }else{
       // Mixed prose or non-image selection: insert after the selection line instead of deleting user prose.
       const insertPos=rawSel?{line:curTo.line,ch:editor.getLine(curTo.line).length}:curTo;
@@ -1980,7 +2048,7 @@ function convertSelection(editor) {
   const lines=editor.getValue().split(/\r?\n/);
   if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
   const mode=found.length>1?'grid-2':'center';
-  const width=found.length===1&&found[0].width?String(found[0].width):'';
+  const width=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
   const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
   const before=editor.getRange({line:0,ch:0},from);
   const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};
@@ -2023,23 +2091,46 @@ module.exports={Figures,FigureModal,convertSelection};
 // grid-N (N columns) and mosaic-left/right (one large image beside a stack of the others).
 const GROUP=/^(?:grid-[1-4]|mosaic-(?:left|right))$/;
 const LAYOUT=/^(?:left|center|right|grid-[1-4]|mosaic-(?:left|right))$/;
-const SIZE_PART=/^(\d+)(?:x\d+)?$/;
+const SIZE_PART=/^\s*(\d+)\s*(?:x\s*(\d+)\s*)?$/i;
 // Which family a figure renders as. Matches the stylesheet's [data-callout-metadata^="grid-"]
 // prefix test, so a hand-typed grid-5 still behaves as a group and can be switched to a valid one.
 const isGroup=meta=>/^(?:grid|mosaic)-/.test(meta);
 
+function splitTrailingPipe(s) {
+  const bar=s.lastIndexOf('|');
+  if(bar<0)return null;
+  // Count consecutive backslashes immediately before "|": odd means table-escaped "\|".
+  let slashes=0;
+  for(let i=bar-1;i>=0&&s[i]==='\\';i--)slashes++;
+  const escaped=slashes%2===1;
+  return {prefix:s.slice(0,escaped?bar-1:bar),sep:escaped?'\\|':'|',tail:s.slice(bar+1)};
+}
+function formatSizePart(match) {
+  if(!match)return null;
+  const w=Number(match[1]);
+  if(!(w>=1))return null;
+  return match[2]?`${w}x${Number(match[2])}`:String(w);
+}
 function parseWikiInner(inner) {
-  const parts=inner.split('|');
-  const target=parts[0];
-  if(!target)return null;
-  if(parts.length===1)return {target,alias:'',width:null};
-  const last=SIZE_PART.exec(parts[parts.length-1].trim());
-  if(last)return {target,alias:parts.slice(1,-1).join('|'),width:Number(last[1])||null};
-  return {target,alias:parts.slice(1).join('|'),width:null};
+  if(!inner)return null;
+  const split=splitTrailingPipe(inner);
+  if(split){
+    const sizeMatch=SIZE_PART.exec(split.tail);
+    if(sizeMatch&&split.prefix){
+      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    }
+  }
+  return {prefix:inner,sep:'|',width:null,size:null};
 }
 function parseMdAlt(alt) {
-  const m=/^(.*)\|(\d+)(?:x\d+)?$/.exec(alt);
-  return m?{alt:m[1],width:Number(m[2])||null}:{alt,width:null};
+  const bare=SIZE_PART.exec(alt);
+  if(bare)return {alt:'',sep:'',bareSize:true,width:Number(bare[1])||null,size:formatSizePart(bare)};
+  const split=splitTrailingPipe(alt);
+  if(split){
+    const sizeMatch=SIZE_PART.exec(split.tail);
+    if(sizeMatch)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+  }
+  return {alt,sep:'|',bareSize:false,width:null,size:null};
 }
 function findCloseBracket(s, start) {
   let depth=0;
@@ -2064,7 +2155,7 @@ function imagesIn(text) {
       const end=s.indexOf(']]',at+3);
       if(end>at+3&&!/[\r\n]/.test(s.slice(at+3,end))){
         const parsed=parseWikiInner(s.slice(at+3,end));
-        if(parsed){found.push({text:s.slice(at,end+2),index:at,width:parsed.width});i=end+2;continue;}
+        if(parsed){found.push({text:s.slice(at,end+2),index:at,width:parsed.width,size:parsed.size});i=end+2;continue;}
       }
       i=at+2;continue;
     }
@@ -2088,8 +2179,8 @@ function imagesIn(text) {
       }
     }
     if(closeParen>closeBracket+2){
-      const {width}=parseMdAlt(s.slice(at+2,closeBracket));
-      found.push({text:s.slice(at,closeParen+1),index:at,width});
+      const {width,size}=parseMdAlt(s.slice(at+2,closeBracket));
+      found.push({text:s.slice(at,closeParen+1),index:at,width,size});
       i=closeParen+1;continue;
     }
     i=at+2;
@@ -2102,16 +2193,19 @@ function imageReference(text) {
   return found.length===1&&found[0].index===0&&found[0].text.length===s.length?s:null;
 }
 function replaceWidth(embed, width) {
-  const size=width?'|'+width:'';
+  const rawSize=width==null||width===''?'':String(width).trim();
   if(embed.startsWith('![[')){
     const parsed=parseWikiInner(embed.slice(3,-2));
     if(!parsed)return embed;
-    return `![[${parsed.target}${parsed.alias?'|'+parsed.alias:''}${size}]]`;
+    const size=rawSize?parsed.sep+rawSize:'';
+    return `![[${parsed.prefix}${size}]]`;
   }
   const closeBracket=findCloseBracket(embed,2);
   if(closeBracket<0)return embed;
-  const {alt}=parseMdAlt(embed.slice(2,closeBracket));
-  return `![${alt}${size}]${embed.slice(closeBracket+1)}`;
+  const parsed=parseMdAlt(embed.slice(2,closeBracket));
+  if(parsed.bareSize)return `![${rawSize}]${embed.slice(closeBracket+1)}`;
+  const size=rawSize?parsed.sep+rawSize:'';
+  return `![${parsed.alt}${size}]${embed.slice(closeBracket+1)}`;
 }
 function onlyImages(text) {
   const s=String(text||''),found=imagesIn(s);
@@ -2130,10 +2224,13 @@ function figureMarkdown(reference, caption='', width='640', align='center') {
   const images=references.map(imageReference);
   if(images.some(image=>!image))throw Error('请为每个位置选择一张图片。');
   const size=grid?'':String(width??'').trim();
-  if(size && (!/^\d+$/.test(size) || Number(size)<1 || Number(size)>4096))throw Error('宽度请输入 1–4096 的整数，留空使用原图宽度。');
+  const sizeMatch=size?SIZE_PART.exec(size):null;
+  const sizeW=sizeMatch?Number(sizeMatch[1]):0,sizeH=sizeMatch&&sizeMatch[2]?Number(sizeMatch[2]):null;
+  if(size && (!sizeMatch || sizeW<1 || sizeW>4096 || (sizeH!==null && (sizeH<1 || sizeH>4096))))throw Error('宽度请输入 1–4096 的整数，留空使用原图宽度。');
   if(!grid&&!['left','center','right'].includes(align))throw Error('不支持的对齐方式。');
   const title=String(caption??'').replace(/[\r\n]+/g,' ').trim();
-  const embeds=images.map(image=>replaceWidth(image,size?Number(size):null));
+  const formattedSize=sizeMatch?formatSizePart(sizeMatch):null;
+  const embeds=images.map(image=>replaceWidth(image,formattedSize));
   return `> [!figure|${align}]${title?' '+title:''}\n${embeds.map(embed=>'> '+embed).join('\n')}`;
 }
 function spacedFigure(before,after,figure) {
@@ -2148,14 +2245,14 @@ module.exports={imageReference,imagesIn,onlyImages,replaceWidth,figureMarkdown,s
 // Line-level edits of a figure callout. Every function takes the note's lines and
 // returns new lines; nothing here touches the DOM or the vault.
 const {LAYOUT,isGroup,imagesIn,replaceWidth}=__awRequire("features/figure-format.js");
-const HEADER=/^(\s*>\s*)\[!(figure|table)(?:\|([^\]]*))?\]([+-]?)(.*)$/i;
+const HEADER=/^(\s*(?:(?:[-*+]|\d+[.)])\s+)?>\s*)\[!(figure|table)(?:\|([^\]]*))?\]([+-]?)(.*)$/i;
 const QUOTED=/^\s*>/;
 
 // Walk up to the callout header and down to its last quoted line.
 function findBlock(lines, line) {
-  if(line<0||line>=lines.length||!QUOTED.test(lines[line]))return null;
+  if(line<0||line>=lines.length||(!QUOTED.test(lines[line])&&!HEADER.test(lines[line])))return null;
   let start=line;
-  while(start>0&&!HEADER.test(lines[start])&&QUOTED.test(lines[start-1]))start--;
+  while(start>0&&!HEADER.test(lines[start])&&(QUOTED.test(lines[start-1])||HEADER.test(lines[start-1])))start--;
   const header=HEADER.exec(lines[start]);
   if(!header||header[2].toLowerCase()!=='figure')return null;
   let end=start;
@@ -2164,6 +2261,16 @@ function findBlock(lines, line) {
   const images=[];
   for(let i=start+1;i<=end;i++)imagesIn(lines[i]).forEach((found,at)=>images.push({line:i,at,width:found.width}));
   return {start,end,prefix:header[1],meta:(header[3]||'').trim(),fold:header[4],caption:header[5],images};
+}
+function findBlocksInRange(lines, startLine, endLine) {
+  const from=Math.max(0,startLine|0),to=Math.min(lines.length-1,endLine|0),blocks=[];
+  for(let i=from;i<=to;i++){
+    const header=HEADER.exec(lines[i]);
+    if(!header||header[2].toLowerCase()!=='figure')continue;
+    const block=findBlock(lines,i);
+    if(block){blocks.push(block);i=block.end;}
+  }
+  return blocks;
 }
 function setWidth(lines, block, imageIndex, width) {
   const image=block.images[imageIndex];
@@ -2210,7 +2317,7 @@ function captionLabel(text) {
   const m=LABEL.exec(text);
   return m?{label:m[1],rest:text.slice(m[0].length)}:null;
 }
-module.exports={findBlock,setWidth,setMeta,moveImage,captionLabel,imagesIn,replaceWidth,isGroup};
+module.exports={findBlock,findBlocksInRange,setWidth,setMeta,moveImage,captionLabel,imagesIn,replaceWidth,isGroup};
 
 },
 "features/screenshot-names.js":(module,exports,__awRequire)=>{
@@ -2378,7 +2485,7 @@ class FigureTools extends Component {
     if(el.matches?.(FIGURE))figures.push(el);
     for(const figure of figures){
       syncCaption(figure);
-      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,ctx);
+      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,{ctx,el});
     }
   }
   // The Markdown view a figure belongs to; null for figures in embedded notes, hover previews
@@ -2390,7 +2497,7 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
+    if(!figure||figure.classList?.contains?.('is-collapsed')||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
     if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
       syncCaption(figure);syncPressed(figure);return;
     }
@@ -2643,9 +2750,13 @@ class FigureTools extends Component {
     }
     // Reading view: where the figure's section is now (Obsidian moves unchanged sections without
     // running post-processors again), in the file the view shows now (it may have been renamed).
-    const info=this.contexts.get(figure)?.getSectionInfo?.(figure),file=view.file;
+    const entry=this.contexts.get(figure),ctx=entry?.ctx??entry,sectionEl=entry?.el??null;
+    const info=ctx?.getSectionInfo?.(figure)||ctx?.getSectionInfo?.(sectionEl),file=view.file;
     if(!info||!(file instanceof TFile))return null;
-    const line=info.lineStart,shown=String(info.text??'').split(/\r?\n/);
+    const line=info.lineStart,lineEnd=Number.isInteger(info.lineEnd)?info.lineEnd:line;
+    const shown=String(info.text??'').split(/\r?\n/);
+    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]):[];
+    const figOrdinal=Math.max(0,sectionFigs.indexOf(figure));
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
@@ -2656,8 +2767,13 @@ class FigureTools extends Component {
         }
         lines.push(data.slice(start));
         const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
-        const block=Edit.findBlock(lines,line);
-        const same=block&&block.start===line&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
+        const direct=Edit.findBlock(lines,line);
+        let block=direct&&direct.start===line?direct:null;
+        if(!block&&!direct&&lineEnd>line){
+          const inSection=Edit.findBlocksInRange(lines,line,lineEnd);
+          block=inSection[figOrdinal]??null;
+        }
+        const same=block&&block.start>=line&&(lineEnd<=line||block.end<=lineEnd)&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');
         const next=change(lines,block);
         changed=next.length!==lines.length||next.some((l,i)=>l!==lines[i]);
@@ -2702,7 +2818,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=__awRequire("core.js");
 const Format=__awRequire("features/annotation-format.js");
 const Center=__awRequire("features/annotation-center.js");
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -2737,15 +2853,19 @@ function clampNotes(root){
   if(typeof box.getBoundingClientRect!=='function')return;
   const bounds=box.getBoundingClientRect();
   if(!(bounds.width>40))return;
-  const minX=bounds.left+8,maxX=bounds.right-8,avail=maxX-minX,reads=[];
+  const reads=[];
   for(const el of root.querySelectorAll('.aw-annot-pin .aw-annot-text')){
     if(el.closest?.('.aw-annot-in-margin')||typeof el.getBoundingClientRect!=='function')continue;
     const rect=el.getBoundingClientRect();
     if(!(rect.width>0))continue;
+    const embedBox=el.closest?.('.markdown-embed-content');
+    const eb=embedBox&&typeof embedBox.getBoundingClientRect==='function'?embedBox.getBoundingClientRect():null;
+    const b=eb&&eb.width>40?eb:bounds;
     const cur=parseFloat(el.dataset?.awNudge||'0')||0;
-    reads.push({el,cur,left:rect.left-cur,right:rect.right-cur,width:rect.width});
+    reads.push({el,cur,left:rect.left-cur,right:rect.right-cur,width:rect.width,minX:b.left+8,maxX:b.right-8});
   }
-  for(const {el,cur,left,right,width} of reads){
+  for(const {el,cur,left,right,width,minX,maxX} of reads){
+    const avail=maxX-minX;
     let next=0;
     if(width>=avail||left<minX)next=Math.round(minX-left);
     else if(right>maxX)next=Math.round(maxX-right);
@@ -2788,7 +2908,9 @@ function editorExtension(){
     for(const {from,to} of view.visibleRanges){
       // Whole lines, so a match is never cut at the viewport edge.
       const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
-      for(const a of findAnnotations(view.state.sliceDoc(start,end),start))seen.set(a.from,a);
+      const rawSlice=view.state.sliceDoc(start,end);
+      const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
+      for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
     }
     const out=[];
     for(const a of [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom)){
@@ -3198,21 +3320,22 @@ class Annotations extends Component{
     if(!notes.length)return;
     const sizerRect=sizer.getBoundingClientRect(),viewRect=view.getBoundingClientRect();
     if(!(sizerRect.width>40&&viewRect.width>40))return;
+    const isRtl=Boolean(doc?.body?.classList?.contains?.('mod-rtl'));
     const ruler=content?.querySelector?.('.aw-ruler:not(.is-idle)');
-    const rightRail=ruler&&ruler.getBoundingClientRect().width>0?RULER_CLEARANCE:0;
+    const rulerRail=ruler&&ruler.getBoundingClientRect().width>0?RULER_CLEARANCE:0;
     const required=marginW+MARGIN_MIN_EXTRA;
     const avail={
-      left:sizerRect.left-viewRect.left>=required,
-      right:viewRect.right-sizerRect.right>=required+rightRail,
+      left:sizerRect.left-viewRect.left>=required+(isRtl?rulerRail:0),
+      right:viewRect.right-sizerRect.right>=required+(isRtl?0:rulerRail),
     };
     if(!avail.left&&!avail.right){scheduleClamp(sizer);return;}
 
-    // Pass 1: choose eligible notes (skipping callouts/tables that clip overflow) and enter margin
+    // Pass 1: choose eligible notes (skipping callouts/tables/embeds that clip overflow) and enter margin
     // mode together so every collapsed .aw-annot-room spacer settles before measuring final Y.
     const counts={left:0,right:0},selected=[];
     for(let i=0;i<notes.length;i++){
       const noteEl=notes[i],markEl=noteEl.closest?.('.aw-annot-target'),textEl=noteEl.querySelector?.('.aw-annot-pin .aw-annot-text');
-      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper'))continue;
+      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper, .markdown-embed, .inline-embed'))continue;
       const meta=this.noteMeta.get(noteEl);
       const dir=meta?.spec?.dir||(noteEl.className.match(/aw-annot-(nw|n|ne|sw|s|se)\b/)||[])[1]||'se';
       const lineStyle=meta?.spec?.line||(noteEl.className.match(/aw-annot-(double|dashed|solid|wavy|spiral)\b/)||[])[1]||'double';
@@ -3244,7 +3367,7 @@ class Annotations extends Component{
       const targetY=targetRect.top-postSizerRect.top+targetRect.height/2;
       buckets[c.side].push({...c,x,height,desiredY:targetY-height/2});
     }
-    content?.classList?.toggle?.('aw-has-right-margin-annot',buckets.right.length>0);
+    content?.classList?.toggle?.('aw-has-right-margin-annot',buckets[isRtl?'left':'right'].length>0);
     const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(postSizerRect.height));
     for(const side of ['left','right']){
       if(!buckets[side].length)continue;
@@ -3282,21 +3405,93 @@ class Annotations extends Component{
     for(const k of STYLE_KEYS)if(spec[k]!==undefined)next[k]=spec[k];
     this.lastStyle=next;
   }
-  // Reading view: Obsidian renders ==text== as <mark>; the {note} is the text right after it.
+  // Reading view: Obsidian renders ==text== as <mark>; the {note} immediately follows it,
+  // either in a single text node or across inline rendered nodes (<code>, <em>, MathJax, etc.).
+  consumeReadingAnnotation(mark,doc){
+    const first=mark.nextSibling;
+    if(!first||first.nodeType!==3)return null;
+    const headText=String(first.textContent||'');
+    if(!headText.startsWith('{'))return null;
+    const direct=parseAnnotation(headText);
+    if(direct){first.textContent=direct.rest;return {found:direct,nodes:null};}
+    if(headText.includes('}')||headText.includes('\n'))return null;
+    const BLOCK=/^(?:BR|MARK|DIV|P|UL|OL|LI|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/;
+    const pieces=[{node:first,text:headText,isText:true}];
+    let total=headText.length,closeNode=null,closeIdx=-1;
+    for(let cur=first.nextSibling;cur&&total<=160;cur=cur.nextSibling){
+      if(cur.nodeType===3){
+        const t=String(cur.textContent||'');
+        const idx=t.indexOf('}');
+        const badBrace=t.indexOf('{'),badNl=t.indexOf('\n');
+        if(idx>=0){
+          if((badBrace>=0&&badBrace<idx)||(badNl>=0&&badNl<idx))return null;
+          closeNode=cur;closeIdx=idx;
+          pieces.push({node:cur,text:t.slice(0,idx+1),isText:true});
+          total+=idx+1;
+          break;
+        }
+        if(badBrace>=0||badNl>=0)return null;
+        pieces.push({node:cur,text:t,isText:true});
+        total+=t.length;
+      }else if(cur.nodeType===1){
+        if(BLOCK.test(String(cur.tagName||'').toUpperCase()))return null;
+        const mml=cur.querySelector?.('mjx-assistive-mml');
+        const t=String(mml?mml.textContent:cur.textContent||'');
+        if(t.includes('{')||t.includes('}')||t.includes('\n'))return null;
+        pieces.push({node:cur,text:t,isText:false});
+        total+=t.length;
+      }else return null;
+    }
+    if(!closeNode)return null;
+    const rawText=pieces.map(p=>p.text).join('');
+    const found=parseAnnotation(rawText);
+    if(!found)return null;
+    // Strip the opening "{" and closing "|options}" while preserving inline elements (code/math/em).
+    const body=rawText.slice(1,-1);
+    const bar=body.lastIndexOf('|');
+    let trimEnd=1; // closing "}"
+    if(bar>=0){
+      const suffix=body.slice(bar+1).trim();
+      const tailFromBar=body.slice(bar-(bar>0&&body[bar-1]==='\\'?1:0));
+      const parsedWithoutOpt=parseAnnotation(`{${body.slice(0,body.length-tailFromBar.length)}}`);
+      if(suffix&&parsedWithoutOpt&&parsedWithoutOpt.note===found.note){
+        trimEnd=tailFromBar.length+1;
+      }
+    }
+    const lastPiece=pieces[pieces.length-1];
+    const keepRich=trimEnd<=lastPiece.text.length&&typeof doc?.createDocumentFragment==='function';
+    const rest=String(closeNode.textContent||'').slice(closeIdx+1);
+    let nodes=null;
+    if(keepRich){
+      nodes=doc.createDocumentFragment();
+      const firstBody=pieces[0].text.slice(1);
+      if(firstBody)nodes.appendChild(doc.createTextNode(firstBody));
+      pieces[0].node.remove?.();
+      for(let i=1;i<pieces.length-1;i++)nodes.appendChild(pieces[i].node);
+      const tailKeep=lastPiece.text.slice(0,lastPiece.text.length-trimEnd);
+      if(tailKeep)nodes.appendChild(doc.createTextNode(tailKeep));
+      if(rest)closeNode.textContent=rest;
+      else closeNode.remove?.();
+    }else{
+      for(let i=0;i<pieces.length-1;i++)pieces[i].node.remove?.();
+      if(rest)closeNode.textContent=rest;
+      else closeNode.remove?.();
+    }
+    return {found,nodes};
+  }
   process(el,ctx){
     const counts=new Map();
     for(const mark of el.querySelectorAll('mark')){
-      const next=mark.nextSibling;
-      if(!next||next.nodeType!==3)continue;
-      const found=parseAnnotation(next.textContent);
-      if(!found)continue;
-      next.textContent=found.rest;
+      const consumed=this.consumeReadingAnnotation(mark,el.ownerDocument);
+      if(!consumed)continue;
+      const {found,nodes}=consumed;
       for(const name of targetClasses(found,mark.textContent))mark.classList.add(name);
       tint(mark,found);
       const note=noteNode(el.ownerDocument,found);
+      const holder=note.children[1];
+      const textEl=note.querySelector?.('.aw-annot-text')??[...(holder?.children||[])].find(c=>c.className==='aw-annot-text');
+      if(nodes&&textEl?.replaceChildren)textEl.replaceChildren(nodes);
       if(ctx){
-        const holder=note.children[1];
-        const textEl=note.querySelector?.('.aw-annot-text')??[...(holder?.children||[])].find(c=>c.className==='aw-annot-text');
         textEl?.setAttribute?.('tabindex','0');
         textEl?.setAttribute?.('role','button');
         const key=`${mark.textContent}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;
@@ -3806,8 +4001,9 @@ function option(word){
 }
 const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
 const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
-const plainNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
-const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
+const unescNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
+const plainNote=s=>normalizeTargetForMatch(s).replace(/\\([a-zA-Z]+|[\\`*_{}[\]()#+\-.!~|$])/g,'$1').replace(/[\u2061-\u2064\s]+/g,'');
+const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||unescNote(raw.note)===unescNote(rendered.note)||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
 // Split/rejoin preserving each line's original EOL so mixed CRLF/LF documents stay aligned on rewrite.
 function splitLines(text){
   const source=String(text||''),lines=[],eols=[];
@@ -3965,14 +4161,10 @@ function scanCodeSpans(s,onSpan){
   }
   return out;
 }
-// Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
-function maskVerbatimInLine(line){
-  return scanCodeSpans(line,full=>' '.repeat(full.length))
-    .replace(INLINE_MATH,m=>' '.repeat(m.length))
-    .replace(/%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
-}
-// Mask multi-line Obsidian (%%...%%) and HTML (<!--...-->) comments across lines, preserving offsets.
-function maskLineComments(line,state){
+// Mask inline code spans and Obsidian (%%...%%) / HTML (<!--...-->) comments in one left-to-right
+// pass, preserving character offsets: backticks inside active comments never swallow --> / %%,
+// and comment markers inside backtick code spans never open a comment.
+function maskLineCodeAndComments(line,state){
   let i=0,out='';
   while(i<line.length){
     if(state.obs){
@@ -3985,18 +4177,32 @@ function maskLineComments(line,state){
       if(end<0){out+=' '.repeat(line.length-i);break;}
       out+=' '.repeat(end+3-i);i=end+3;state.html=false;continue;
     }
-    const nextObs=line.indexOf('%%',i),nextHtml=line.indexOf('<!--',i);
-    if(nextObs<0&&nextHtml<0){out+=line.slice(i);break;}
-    if(nextObs>=0&&(nextHtml<0||nextObs<nextHtml)){
-      out+=line.slice(i,nextObs)+'  ';i=nextObs+2;state.obs=true;
-    }else{
-      out+=line.slice(i,nextHtml)+'    ';i=nextHtml+4;state.html=true;
+    if(line[i]==='`'){
+      let n=0;while(i+n<line.length&&line[i+n]==='`')n++;
+      let j=i+n,found=-1;
+      while(j<line.length){
+        if(line[j]!=='`'){j++;continue;}
+        let m=0;while(j+m<line.length&&line[j+m]==='`')m++;
+        if(m===n){found=j;break;}
+        j+=m;
+      }
+      if(found>=0){out+=' '.repeat(found+n-i);i=found+n;continue;}
+      out+=line.slice(i,i+n);i+=n;continue;
     }
+    if(line.startsWith('%%',i)){out+='  ';i+=2;state.obs=true;continue;}
+    if(line.startsWith('<!--',i)){out+='    ';i+=4;state.html=true;continue;}
+    out+=line[i++];
   }
   return out;
 }
-// Scan a Markdown document (or section), skipping YAML front matter, fenced code (including inside
-// blockquotes/callouts), $$ math blocks, and single/multi-line Obsidian & HTML comments.
+// Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
+function maskVerbatimInLine(line){
+  return maskLineCodeAndComments(String(line||''),{obs:false,html:false})
+    .replace(INLINE_MATH,m=>' '.repeat(m.length));
+}
+// Scan a Markdown document (or section), skipping YAML front matter, fenced & 4-space indented code
+// (including inside blockquotes/callouts), $$ math blocks (standalone or with opening content),
+// and single/multi-line Obsidian & HTML comments.
 function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
   const source=String(markdown||''),rawLines=source.split(/\r?\n/),out=[];
   const starts=[];
@@ -4005,7 +4211,7 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     starts.push(offset);
     offset+=line.length+(source[offset+line.length]==='\r'?2:1);
   }
-  let i=0,fence=null,mathBlock=false;
+  let i=0,fence=null,mathBlock=false,inParagraph=false,inList=false,prevQuoteDepth=0;
   const commentState={obs:false,html:false};
   if(allowFrontMatter&&rawLines[0]?.trim()==='---'){
     let end=1;while(end<rawLines.length&&!/^(?:---|\.\.\.)\s*$/.test(rawLines[end]))end++;
@@ -4015,20 +4221,30 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     const raw=rawLines[i],lineStart=starts[i];
     const quotePrefix=/^(?:\s*>)*/.exec(raw)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
     const body=raw.slice(quotePrefix.length);
+    if(quoteDepth!==prevQuoteDepth){inParagraph=false;inList=false;prevQuoteDepth=quoteDepth;}
     if(fence){
       if(quoteDepth<fence.quotes){fence=null;}
-      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
+      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;inParagraph=false;continue;}
       else continue;
     }
     if(!commentState.obs&&!commentState.html){
-      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
-      if(mathBlock)continue;
+      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
+      const dollarPairs=(bodyNoCode.match(/(?<!\\)\$\$/g)||[]).length;
+      if(mathBlock){
+        if(dollarPairs>0){mathBlock=false;inParagraph=false;}
+        continue;
+      }
+      if(/^\s*\$\$/.test(body)&&dollarPairs%2===1){mathBlock=true;inParagraph=false;continue;}
+      if(!inParagraph&&!inList&&/^(?: {4,}|\t)/.test(body)&&body.trim())continue;
       const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
-      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
+      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};inParagraph=false;continue;}
     }
     if(mathBlock)continue;
-    const noCode=scanCodeSpans(raw,full=>' '.repeat(full.length));
-    const masked=maskLineComments(noCode,commentState)
+    if(!body.trim()){inParagraph=false;inList=false;continue;}
+    if(/^\s*(?:[-*+]|\d+[.)])\s/.test(body)){inList=true;inParagraph=true;}
+    else if(/^\s*(?:#{1,6}(?:\s|$)|\||(?:[-*_]\s*){3,}$)/.test(body)){inParagraph=false;inList=false;}
+    else{if(!/^\s/.test(body))inList=false;inParagraph=true;}
+    const masked=maskLineCodeAndComments(raw,commentState)
       .replace(INLINE_MATH,m=>' '.repeat(m.length));
     for(const a of findAnnotations(masked,0,raw)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});
@@ -5184,10 +5400,12 @@ class Decor extends Component{
     if(!this.el){
       this.el=host.ownerDocument.createElement('img');
       this.el.className='aw-decor';this.el.alt='';this.el.setAttribute('aria-hidden','true');
+      this.el.addEventListener?.('error',()=>{if(this.el)this.el.hidden=true;});
+      this.el.addEventListener?.('load',()=>{if(this.el)this.el.hidden=false;});
     }
     if(this.el.parentNode!==host)host.appendChild(this.el);
     const src=this.app.vault.getResourcePath(file);
-    if(this.el.getAttribute('src')!==src)this.el.setAttribute('src',src);
+    if(this.el.getAttribute('src')!==src){this.el.hidden=false;this.el.setAttribute('src',src);}
   }
   displaySettings(container,Setting){
     new Setting(container).setName('角落装饰图').setDesc('在窗口右下角显示一张笔记库内的图片，例如 assets/mascot.png；留空则不显示。不响应点击，不打印。')
@@ -5621,35 +5839,50 @@ class LibraryView extends ItemView{
       void this.ingestHere(imgs);
     });
 
-    const win=doc.defaultView||window;
-    // More cards as the end comes near; observing again re-checks after a page is added.
-    this.more=new win.IntersectionObserver(entries=>{
-      if(entries.some(e=>e.isIntersecting)&&this.shown<this.list.length){this.loadMore();this.more.unobserve(this.moreEl);this.more.observe(this.moreEl);}
-    },{root:this.mainEl,rootMargin:'800px 0px'});
-    this.more.observe(this.moreEl);
-    // A wider or narrower pane changes the number of columns; a pane shown again catches up.
-    this.resize=new win.ResizeObserver(()=>{
-      if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
-      if(this.stale){this.stale=false;this.refresh();return;}
-      if(this.columns()!==this.cols.length)this.relayout();
-    });
-    this.resize.observe(this.mainEl);
+    this.bindWindowObservers(doc);
     this.syncControls();
     this.refresh(true);
+  }
+  bindWindowObservers(doc){
+    if(!doc||!this.mainEl||!this.moreEl)return;
+    const win=doc.defaultView||window;
+    this.more?.disconnect();this.resize?.disconnect();
+    this.more=null;this.resize=null;
+    if(typeof win?.IntersectionObserver==='function'){
+      // More cards as the end comes near; observing again re-checks after a page is added.
+      this.more=new win.IntersectionObserver(entries=>{
+        if(entries.some(e=>e.isIntersecting)&&this.shown<this.list.length){this.loadMore();this.more?.unobserve(this.moreEl);this.more?.observe(this.moreEl);}
+      },{root:this.mainEl,rootMargin:'800px 0px'});
+      this.more.observe(this.moreEl);
+    }
+    if(typeof win?.ResizeObserver==='function'){
+      // A wider or narrower pane changes the number of columns; a pane shown again catches up.
+      this.resize=new win.ResizeObserver(()=>{
+        if(!this.mainEl||this.mainEl.offsetParent===null||this.mainEl.clientWidth<=0)return;
+        if(this.stale){this.stale=false;this.refresh();return;}
+        if(this.columns()!==this.cols.length)this.relayout();
+      });
+      this.resize.observe(this.mainEl);
+    }
   }
   syncPasteDoc(){
     const doc=this.contentEl?.ownerDocument;
     if(!doc||!this.onPaste||doc===this.pasteDoc)return;
+    const moved=Boolean(this.pasteDoc);
     this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
     this.pasteDoc=doc;
     doc.addEventListener?.('paste',this.onPaste);
+    if(moved){
+      this.bindWindowObservers(doc);
+      this.scheduleRelayout();
+    }
   }
   async onClose(){
     this.pasteDoc?.removeEventListener?.('paste',this.onPaste);
     this.pasteDoc=null;this.onPaste=null;
     window.clearTimeout(this.typingTimer);this.typingTimer=0;
     window.clearTimeout(this.relayoutTimer);this.relayoutTimer=0;
-    this.more?.disconnect();this.resize?.disconnect();this.cards.clear();this.gridEl=null;this.contentEl.empty();
+    this.more?.disconnect();this.resize?.disconnect();this.more=null;this.resize=null;this.cards.clear();this.gridEl=null;this.contentEl.empty();
   }
   saveState(){this.app.workspace.requestSaveLayout?.();}
   ingestHere(files){
@@ -5983,24 +6216,24 @@ class LibraryView extends ItemView{
 // tag editor, note references, and direct insert/open actions.
 class ImagePreviewModal extends Modal{
   constructor(view,path){
-    super(view.app);this.view=view;this.library=view.library;
-    this.path=path;this.zoomed=false;
+    super(view.app);this.app=view.app;this.view=view;this.library=view.library;
+    this.path=path;this.zoomed=false;this.vaultRefs=[];
   }
   pool(){
     const list=this.view.list;
     if(list.some(i=>i.path===this.path))return list;
     const one=this.library.items().find(i=>i.path===this.path);
-    return one?[one]:list;
+    return one?[one]:[];
   }
   current(){
     const pool=this.pool(),idx=pool.findIndex(i=>i.path===this.path);
-    const item=pool[idx>=0?idx:0]||this.library.items().find(i=>i.path===this.path)||null;
-    if(item)this.path=item.path;
-    return {item,pool,index:Math.max(0,idx)};
+    if(idx>=0)return {item:pool[idx],pool,index:idx};
+    const item=this.library.items().find(i=>i.path===this.path)||null;
+    return {item,pool,index:-1};
   }
   step(delta){
     const {pool,index}=this.current();
-    if(pool.length<=1)return;
+    if(index<0||pool.length<=1)return;
     const next=(index+delta+pool.length)%pool.length;
     this.path=pool[next].path;this.zoomed=false;
     this.render();
@@ -6009,6 +6242,15 @@ class ImagePreviewModal extends Modal{
     const el=this.contentEl,doc=el.ownerDocument;
     this.modalEl?.classList?.add?.('aw-lib-modal','aw-lib-lightbox-modal');
     el.addClass('aw-lib-modal');el.addClass('aw-lib-lightbox');
+    if(typeof this.app?.vault?.on==='function'){
+      this.vaultRefs.push(
+        this.app.vault.on('delete',file=>{if(file?.path===this.path)this.close();}),
+        this.app.vault.on('rename',(file,oldPath)=>{
+          if(oldPath!==this.path)return;
+          this.path=file.path;this.render();
+        }),
+      );
+    }
     this.onKey=event=>{
       const modals=doc.querySelectorAll?.('.modal-container');
       if(modals&&modals.length>1)return;
@@ -6019,7 +6261,8 @@ class ImagePreviewModal extends Modal{
       else if(/^[0-5]$/.test(event.key)&&!event.metaKey&&!event.ctrlKey&&!event.altKey){
         event.preventDefault();
         const n=Number(event.key),cur=this.current().item;
-        if(cur){this.library.setRating(cur.path,cur.rating===n?0:n);this.render();}
+        if(!cur||!this.library.file(cur.path)){this.close();return;}
+        this.library.setRating(cur.path,cur.rating===n?0:n);this.render();
       }
     };
     doc.addEventListener?.('keydown',this.onKey);
@@ -6060,7 +6303,10 @@ class ImagePreviewModal extends Modal{
     const starRow=rateSec.createDiv({cls:'aw-lib-inspect-stars'});
     for(let n=1;n<=5;n++){
       const b=starRow.createEl('button',{cls:'aw-lib-inspect-star'+(n<=item.rating?' is-on':''),text:'★',attr:{type:'button','aria-label':`${n} 星`}});
-      b.addEventListener('click',()=>{this.library.setRating(item.path,item.rating===n?0:n);this.render();});
+      b.addEventListener('click',()=>{
+        if(!this.library.file(item.path)){this.close();return;}
+        this.library.setRating(item.path,item.rating===n?0:n);this.render();
+      });
     }
 
     const palSec=side.createDiv({cls:'aw-lib-inspect-sec'});
@@ -6142,6 +6388,8 @@ class ImagePreviewModal extends Modal{
     tabBtn.addEventListener('click',()=>{this.view.openFile(item.path);this.close();});
   }
   onClose(){
+    for(const ref of this.vaultRefs||[])this.app?.vault?.offref?.(ref);
+    this.vaultRefs=[];
     this.contentEl.ownerDocument?.removeEventListener?.('keydown',this.onKey);
     this.contentEl.empty();
   }

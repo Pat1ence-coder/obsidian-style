@@ -3,23 +3,46 @@
 // grid-N (N columns) and mosaic-left/right (one large image beside a stack of the others).
 const GROUP=/^(?:grid-[1-4]|mosaic-(?:left|right))$/;
 const LAYOUT=/^(?:left|center|right|grid-[1-4]|mosaic-(?:left|right))$/;
-const SIZE_PART=/^(\d+)(?:x\d+)?$/;
+const SIZE_PART=/^\s*(\d+)\s*(?:x\s*(\d+)\s*)?$/i;
 // Which family a figure renders as. Matches the stylesheet's [data-callout-metadata^="grid-"]
 // prefix test, so a hand-typed grid-5 still behaves as a group and can be switched to a valid one.
 const isGroup=meta=>/^(?:grid|mosaic)-/.test(meta);
 
+function splitTrailingPipe(s) {
+  const bar=s.lastIndexOf('|');
+  if(bar<0)return null;
+  // Count consecutive backslashes immediately before "|": odd means table-escaped "\|".
+  let slashes=0;
+  for(let i=bar-1;i>=0&&s[i]==='\\';i--)slashes++;
+  const escaped=slashes%2===1;
+  return {prefix:s.slice(0,escaped?bar-1:bar),sep:escaped?'\\|':'|',tail:s.slice(bar+1)};
+}
+function formatSizePart(match) {
+  if(!match)return null;
+  const w=Number(match[1]);
+  if(!(w>=1))return null;
+  return match[2]?`${w}x${Number(match[2])}`:String(w);
+}
 function parseWikiInner(inner) {
-  const parts=inner.split('|');
-  const target=parts[0];
-  if(!target)return null;
-  if(parts.length===1)return {target,alias:'',width:null};
-  const last=SIZE_PART.exec(parts[parts.length-1].trim());
-  if(last)return {target,alias:parts.slice(1,-1).join('|'),width:Number(last[1])||null};
-  return {target,alias:parts.slice(1).join('|'),width:null};
+  if(!inner)return null;
+  const split=splitTrailingPipe(inner);
+  if(split){
+    const sizeMatch=SIZE_PART.exec(split.tail);
+    if(sizeMatch&&split.prefix){
+      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    }
+  }
+  return {prefix:inner,sep:'|',width:null,size:null};
 }
 function parseMdAlt(alt) {
-  const m=/^(.*)\|(\d+)(?:x\d+)?$/.exec(alt);
-  return m?{alt:m[1],width:Number(m[2])||null}:{alt,width:null};
+  const bare=SIZE_PART.exec(alt);
+  if(bare)return {alt:'',sep:'',bareSize:true,width:Number(bare[1])||null,size:formatSizePart(bare)};
+  const split=splitTrailingPipe(alt);
+  if(split){
+    const sizeMatch=SIZE_PART.exec(split.tail);
+    if(sizeMatch)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+  }
+  return {alt,sep:'|',bareSize:false,width:null,size:null};
 }
 function findCloseBracket(s, start) {
   let depth=0;
@@ -44,7 +67,7 @@ function imagesIn(text) {
       const end=s.indexOf(']]',at+3);
       if(end>at+3&&!/[\r\n]/.test(s.slice(at+3,end))){
         const parsed=parseWikiInner(s.slice(at+3,end));
-        if(parsed){found.push({text:s.slice(at,end+2),index:at,width:parsed.width});i=end+2;continue;}
+        if(parsed){found.push({text:s.slice(at,end+2),index:at,width:parsed.width,size:parsed.size});i=end+2;continue;}
       }
       i=at+2;continue;
     }
@@ -68,8 +91,8 @@ function imagesIn(text) {
       }
     }
     if(closeParen>closeBracket+2){
-      const {width}=parseMdAlt(s.slice(at+2,closeBracket));
-      found.push({text:s.slice(at,closeParen+1),index:at,width});
+      const {width,size}=parseMdAlt(s.slice(at+2,closeBracket));
+      found.push({text:s.slice(at,closeParen+1),index:at,width,size});
       i=closeParen+1;continue;
     }
     i=at+2;
@@ -82,16 +105,19 @@ function imageReference(text) {
   return found.length===1&&found[0].index===0&&found[0].text.length===s.length?s:null;
 }
 function replaceWidth(embed, width) {
-  const size=width?'|'+width:'';
+  const rawSize=width==null||width===''?'':String(width).trim();
   if(embed.startsWith('![[')){
     const parsed=parseWikiInner(embed.slice(3,-2));
     if(!parsed)return embed;
-    return `![[${parsed.target}${parsed.alias?'|'+parsed.alias:''}${size}]]`;
+    const size=rawSize?parsed.sep+rawSize:'';
+    return `![[${parsed.prefix}${size}]]`;
   }
   const closeBracket=findCloseBracket(embed,2);
   if(closeBracket<0)return embed;
-  const {alt}=parseMdAlt(embed.slice(2,closeBracket));
-  return `![${alt}${size}]${embed.slice(closeBracket+1)}`;
+  const parsed=parseMdAlt(embed.slice(2,closeBracket));
+  if(parsed.bareSize)return `![${rawSize}]${embed.slice(closeBracket+1)}`;
+  const size=rawSize?parsed.sep+rawSize:'';
+  return `![${parsed.alt}${size}]${embed.slice(closeBracket+1)}`;
 }
 function onlyImages(text) {
   const s=String(text||''),found=imagesIn(s);
@@ -110,10 +136,13 @@ function figureMarkdown(reference, caption='', width='640', align='center') {
   const images=references.map(imageReference);
   if(images.some(image=>!image))throw Error('请为每个位置选择一张图片。');
   const size=grid?'':String(width??'').trim();
-  if(size && (!/^\d+$/.test(size) || Number(size)<1 || Number(size)>4096))throw Error('宽度请输入 1–4096 的整数，留空使用原图宽度。');
+  const sizeMatch=size?SIZE_PART.exec(size):null;
+  const sizeW=sizeMatch?Number(sizeMatch[1]):0,sizeH=sizeMatch&&sizeMatch[2]?Number(sizeMatch[2]):null;
+  if(size && (!sizeMatch || sizeW<1 || sizeW>4096 || (sizeH!==null && (sizeH<1 || sizeH>4096))))throw Error('宽度请输入 1–4096 的整数，留空使用原图宽度。');
   if(!grid&&!['left','center','right'].includes(align))throw Error('不支持的对齐方式。');
   const title=String(caption??'').replace(/[\r\n]+/g,' ').trim();
-  const embeds=images.map(image=>replaceWidth(image,size?Number(size):null));
+  const formattedSize=sizeMatch?formatSizePart(sizeMatch):null;
+  const embeds=images.map(image=>replaceWidth(image,formattedSize));
   return `> [!figure|${align}]${title?' '+title:''}\n${embeds.map(embed=>'> '+embed).join('\n')}`;
 }
 function spacedFigure(before,after,figure) {

@@ -113,3 +113,15 @@ test('folder creation at root has no leading slash and concurrent clicks create 
   const f=setup();f.click('/');toolbar(f,'.lucide-folder-plus');toolbar(f,'.lucide-folder-plus');await settle();
   assert.deepEqual(f.createdFolders,['未命名文件夹']);
 });
+
+test('round-5 folder-notes guard: creating folder when file-explorer is closed calls ensureSideLeaf',async()=>{
+  const f=setup();f.click('研究');
+  const ensured=[];
+  f.plugin.app.workspace.getLeavesOfType=()=>[];
+  f.plugin.app.workspace.ensureSideLeaf=async(type,side,opts)=>{ensured.push({type,side,opts});};
+  await f.feature.createFolder();
+  assert.deepEqual(f.createdFolders,['研究/未命名文件夹']);
+  assert.equal(ensured.length,1);
+  assert.equal(ensured[0].type,'file-explorer');
+  assert.equal(ensured[0].opts.state.newFile,'研究/未命名文件夹');
+});

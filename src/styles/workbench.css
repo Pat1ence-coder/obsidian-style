@@ -203,3 +203,8 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 .aw-figure-modal .aw-figure-list {max-height:320px;overflow-y:auto;margin:12px 0;}
 .aw-figure-modal .aw-figure-list .setting-item {gap:8px;flex-wrap:wrap;}
 .aw-figure-modal .aw-figure-list .setting-item-description {overflow-wrap:anywhere;}
+@media (forced-colors:active) {
+  .aw-view .aw-segment {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell[aria-pressed="true"] {outline:2px solid Highlight;outline-offset:1px;}
+}

@@ -27,10 +27,12 @@ class Decor extends Component{
     if(!this.el){
       this.el=host.ownerDocument.createElement('img');
       this.el.className='aw-decor';this.el.alt='';this.el.setAttribute('aria-hidden','true');
+      this.el.addEventListener?.('error',()=>{if(this.el)this.el.hidden=true;});
+      this.el.addEventListener?.('load',()=>{if(this.el)this.el.hidden=false;});
     }
     if(this.el.parentNode!==host)host.appendChild(this.el);
     const src=this.app.vault.getResourcePath(file);
-    if(this.el.getAttribute('src')!==src)this.el.setAttribute('src',src);
+    if(this.el.getAttribute('src')!==src){this.el.hidden=false;this.el.setAttribute('src',src);}
   }
   displaySettings(container,Setting){
     new Setting(container).setName('角落装饰图').setDesc('在窗口右下角显示一张笔记库内的图片，例如 assets/mascot.png；留空则不显示。不响应点击，不打印。')

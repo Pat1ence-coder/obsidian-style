@@ -98,7 +98,14 @@ function months(data,now=new Date()){
 }
 
 class WorkbenchView extends ItemView{
-  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.selectedDate=Core.dayKey();this.tab='board';this.weekOffset=0;this.creatingNote=false;}
+  constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.lastToday=Core.dayKey();this.selectedDate=this.lastToday;this.tab='board';this.weekOffset=0;this.creatingNote=false;this.exportingCsv=false;}
+  syncToday(){
+    const today=Core.dayKey();
+    if(this.lastToday&&today!==this.lastToday){
+      if(this.selectedDate===this.lastToday)this.selectedDate=today;
+      this.lastToday=today;
+    }
+  }
   getViewType(){return VIEW;}
   getDisplayText(){return NAME;}
   getIcon(){return viewIcon();}
@@ -114,6 +121,7 @@ class WorkbenchView extends ItemView{
   }
   refresh(){
     if(this.contentEl.getClientRects().length===0)return;
+    this.syncToday();
     if(this.renderStamp!==this.stamp()||this.tab==='monthly'||this.tab==='weekly'){this.render();return;}
     if(this.statNumbers){
       const values=overview(this.plugin.data);
@@ -127,6 +135,7 @@ class WorkbenchView extends ItemView{
     if(this.dayEl&&this.dayStamp!==this.daySignature())this.renderDay();
   }
   render(){
+    this.syncToday();
     const active=this.contentEl.ownerDocument.activeElement;
     const focusDate=active?.dataset?.awDate,focusKey=active?.dataset?.awFocus;
     const scrollTop=this.contentEl.scrollTop;
@@ -524,11 +533,13 @@ class WorkbenchView extends ItemView{
     catch{new Notice('复制周报失败。');return false;}
   }
   async exportCSV(){
+    if(this.exportingCsv)return;this.exportingCsv=true;
     const vault=this.app.vault,stamp=Core.dayKey().replace(/-/g,'');
     let path=`${NAME}-${stamp}.csv`;
     for(let i=2;vault.getAbstractFileByPath(path);i++)path=`${NAME}-${stamp}-${i}.csv`;
     try{await vault.create(path,csv(this.plugin.data));new Notice(`已导出到笔记库根目录：${path}`);}
     catch{new Notice('导出失败，请检查笔记库写入权限。');}
+    finally{this.exportingCsv=false;}
   }
   async newNote(){
     if(this.creatingNote)return;this.creatingNote=true;

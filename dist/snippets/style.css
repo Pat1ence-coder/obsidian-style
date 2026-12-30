@@ -215,7 +215,7 @@ body:is(.theme-light,.theme-dark) {
   --nav-item-color-hover: var(--ds-heading);
   --icon-color: var(--ds-muted);
   --icon-color-hover: var(--ds-heading);
-  --icon-color-active: var(--ds-heading);
+  --icon-color-active: var(--ds-accent);
   --modal-radius: var(--ds-radius-card);
   --modal-border-color: var(--ds-glass-edge);
   --checkbox-radius: 4px;
@@ -364,9 +364,9 @@ body:is(.theme-light,.theme-dark) {
 body:is(.theme-light,.theme-dark):not(.mod-rtl) {--nav-item-padding: 6px 12px 6px 22px;}
 body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px;}
 
-/* Icon buttons: quiet neutral wash on hover, no bright accent tint. */
-.clickable-icon:hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
-.clickable-icon:hover svg {color: var(--ds-heading);}
+/* Icon buttons: quiet neutral wash on hover without clobbering warning, active, CTA or disabled colors. */
+.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
+.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover svg {color: inherit;}
 
 /* Left icon rail: compact, unframed tiles. */
 .workspace-ribbon:is(.mod-left,.mod-primary) .side-dock-ribbon-action {width: 32px;height: 32px;padding: 0;border-radius: 8px;}
@@ -421,6 +421,36 @@ button.mod-cta {
 button.mod-cta:hover {background: var(--ds-accent-hover);}
 button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible,button.mod-cta:focus-visible {outline: 2px solid var(--ds-accent);outline-offset: 2px;}
 
+/* Dark Mode: core Obsidian controls filled with light --interactive-accent use dark --ds-on-accent (6.22:1),
+   while keeping --text-on-accent: #fff intact for dark-canvas labels. */
+body.theme-dark :is(
+  .tag-pane-tag.is-active,
+  .tag-pane-tag.is-active .tree-item-flair,
+  .setting-group-filter.is-active,
+  .setting-group-filter.is-active:hover,
+  .setting-hotkey.mod-active,
+  .setting-item-control.mod-hotkey input:focus,
+  .modal-sidebar-list-item.is-active,
+  .modal-sidebar-list-item.is-active .u-muted,
+  .flair.mod-pop,
+  .tree-item-self.is-being-dragged,
+  .table-col-drag-ghost,
+  .table-row-drag-handle:active,
+  .table-col-drag-handle:active,
+  .cm-animate-fat-cursor
+) {color: var(--ds-on-accent);}
+
+/* macOS Settings dropdowns use a transparent borderless label with a pill chevron;
+   suppress the global --input-shadow and soften the chevron background on macOS Settings. */
+body.mod-macos:not(.is-mobile) .modal.mod-settings {--dropdown-icon-background: var(--ds-surface-hover);}
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown,
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover {box-shadow: none;}
+
+@media (forced-colors: active) {
+  button.mod-cta,
+  .workspace-split.mod-sidedock .search-input-container input {border: 1px solid ButtonBorder;}
+}
+
 /* Source: src/styles/typography.css */
 /* These Obsidian variables drive both rendered headings and CM6 line headings. */
 body {
@@ -457,8 +487,10 @@ body {
   --link-external-color-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --link-decoration: none;
   --link-decoration-hover: underline;
+  --link-external-decoration: none;
+  --link-external-decoration-hover: underline;
   --link-decoration-thickness: 1px;
-  --link-unresolved-color: var(--ds-muted);
+  --link-unresolved-color: color-mix(in srgb, var(--ds-warm) 55%, var(--ds-muted));
   --link-unresolved-opacity: 1;
   --list-marker-color: rgba(var(--ds-tone-amber),.72);
   --list-marker-color-hover: var(--ds-warm);
@@ -492,7 +524,8 @@ body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):no
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline) {text-decoration-color: rgba(var(--ds-tone-amber),.36);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link):hover {text-decoration-color: currentColor;}
+:is(.markdown-rendered,.markdown-source-view) a.internal-link.is-unresolved {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
+:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
 .markdown-rendered mark {border-radius: 3px;padding: 0 .12em;color: inherit;}
 .markdown-rendered .footnotes {font-size: var(--ds-caption-size);color: var(--ds-muted);}
 /* Width is explicit even if Obsidian's readable-line-length preference is off. */
@@ -547,6 +580,7 @@ body {
   /* Needs its unit: Obsidian positions the cell-selection overlay with calc(-1 * var(--table-border-width)),
      and a unitless 0 there makes the whole inset invalid, so selected cells showed no highlight. */
   --table-border-width: 0px;
+  --table-add-button-border-width: 1px;
   --table-selection: var(--ds-accent-soft);
   /* A step lighter than core's 2px so the active outline does not outweigh the 1px table frame. */
   --table-selection-border-width: 1.5px;
@@ -620,6 +654,10 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
 .markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:.875em;border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
 .markdown-rendered hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);margin:1.8em 0;}
+:where(.bases-query-container,.drag-reorder-ghost) .filter-row > .filter-group {border-width:1px;}
+@media (forced-colors:active) {
+  .markdown-rendered hr {height:0;border-top:1px solid GrayText;background:none;}
+}
 /* Do not change math fonts; CHTML glyph metrics and baselines stay native. */
 :is(.markdown-rendered,.markdown-source-view) .math-block {min-width:0;max-width:100%;}
 :is(.markdown-rendered,.markdown-source-view) mjx-container[display="true"] {display:block;max-width:100%;overflow-x:auto;margin:1em 0;padding:.5em 0;}
@@ -705,7 +743,7 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 }
 .callout[data-callout="figure"] > .callout-title > .callout-icon {display:none;}
 .callout[data-callout="figure"] .callout-title-inner {font-weight:400;overflow-wrap:anywhere;}
-.callout[data-callout="figure"].aw-figure-untitled > .callout-title {display:none;}
+.callout[data-callout="figure"].aw-figure-untitled:not(.is-collapsible) > .callout-title {display:none;}
 @media print {
   .callout[data-callout="figure"] {break-inside:avoid;page-break-inside:avoid;}
 }
@@ -1093,6 +1131,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     background: var(--ds-glass-paper-grain) 0 0 / 200px 200px repeat;
   }
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .workspace {background: transparent;}
+  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: transparent;}
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1154,6 +1193,9 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     .cm-editor,
     .cm-scroller
   ) {
+    background: transparent !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-active .document-search-container {
     background: transparent !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .status-bar {
@@ -1297,9 +1339,10 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     --ds-accent:#222; --ds-accent-hover:#222; --ds-accent-soft:#fff;
     --ds-border:#ccc; --ds-rule:#777; --ds-code-bg:#f5f5f5;
     --ds-shadow:none;
-    --code-keyword:#333; --code-string:#333; --code-function:#222; --code-property:#222; --code-value:#333;
+    --code-keyword:#333; --code-string:#333; --code-function:#222; --code-property:#222; --code-value:#333; --code-tag:#222;
     --text-normal:#111; --text-muted:#444; --text-faint:#555; --text-on-accent:#fff;
     --background-primary:#fff; --background-secondary:#fff;
+    color-scheme:light;
     font-family:var(--ds-font-academic);
     font-size:10.5pt;
     color:#111;
@@ -1321,6 +1364,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     overflow:visible;
   }
   .print .markdown-preview-view {color:var(--ds-text);}
+  .print .markdown-preview-view mark {color:var(--ds-text);}
   .markdown-preview-view .markdown-preview-sizer {width:100%;max-width:none;margin:0;padding:0;min-height:0;}
   .markdown-rendered .inline-title {font-size:var(--ds-title-size);font-family:var(--ds-font-academic-heading);text-align:center;margin:0 0 16pt;}
   .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {break-after:avoid;page-break-after:avoid;margin-block-start:14pt;margin-block-end:6pt;}

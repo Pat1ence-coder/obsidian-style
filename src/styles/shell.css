@@ -70,7 +70,7 @@ body:is(.theme-light,.theme-dark) {
   --nav-item-color-hover: var(--ds-heading);
   --icon-color: var(--ds-muted);
   --icon-color-hover: var(--ds-heading);
-  --icon-color-active: var(--ds-heading);
+  --icon-color-active: var(--ds-accent);
   --modal-radius: var(--ds-radius-card);
   --modal-border-color: var(--ds-glass-edge);
   --checkbox-radius: 4px;

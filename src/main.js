@@ -150,6 +150,11 @@ class WorkbenchPlugin extends Plugin {
       this.scheduleRefresh();
     }));
     this.registerEvent(this.app.vault.on('rename',(file,oldPath)=>{
+      if(this.freshNotes?.has(oldPath)){
+        const at=this.freshNotes.get(oldPath);
+        this.freshNotes.delete(oldPath);
+        if(file instanceof TFile&&file.extension==='md')this.freshNotes.set(file.path,at);
+      }
       Core.renamePath(this.data,oldPath,file.path);
       this.scrollRuler?.renamePath?.(oldPath,file.path);
       if(file instanceof TFile&&Core.isExcluded(file.path,this.data.settings.excludedFolders)){

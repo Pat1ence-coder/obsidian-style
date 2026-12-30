@@ -6,7 +6,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=require('../core');
 const Format=require('./annotation-format');
 const Center=require('./annotation-center');
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -41,15 +41,19 @@ function clampNotes(root){
   if(typeof box.getBoundingClientRect!=='function')return;
   const bounds=box.getBoundingClientRect();
   if(!(bounds.width>40))return;
-  const minX=bounds.left+8,maxX=bounds.right-8,avail=maxX-minX,reads=[];
+  const reads=[];
   for(const el of root.querySelectorAll('.aw-annot-pin .aw-annot-text')){
     if(el.closest?.('.aw-annot-in-margin')||typeof el.getBoundingClientRect!=='function')continue;
     const rect=el.getBoundingClientRect();
     if(!(rect.width>0))continue;
+    const embedBox=el.closest?.('.markdown-embed-content');
+    const eb=embedBox&&typeof embedBox.getBoundingClientRect==='function'?embedBox.getBoundingClientRect():null;
+    const b=eb&&eb.width>40?eb:bounds;
     const cur=parseFloat(el.dataset?.awNudge||'0')||0;
-    reads.push({el,cur,left:rect.left-cur,right:rect.right-cur,width:rect.width});
+    reads.push({el,cur,left:rect.left-cur,right:rect.right-cur,width:rect.width,minX:b.left+8,maxX:b.right-8});
   }
-  for(const {el,cur,left,right,width} of reads){
+  for(const {el,cur,left,right,width,minX,maxX} of reads){
+    const avail=maxX-minX;
     let next=0;
     if(width>=avail||left<minX)next=Math.round(minX-left);
     else if(right>maxX)next=Math.round(maxX-right);
@@ -92,7 +96,9 @@ function editorExtension(){
     for(const {from,to} of view.visibleRanges){
       // Whole lines, so a match is never cut at the viewport edge.
       const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
-      for(const a of findAnnotations(view.state.sliceDoc(start,end),start))seen.set(a.from,a);
+      const rawSlice=view.state.sliceDoc(start,end);
+      const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
+      for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
     }
     const out=[];
     for(const a of [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom)){
@@ -502,21 +508,22 @@ class Annotations extends Component{
     if(!notes.length)return;
     const sizerRect=sizer.getBoundingClientRect(),viewRect=view.getBoundingClientRect();
     if(!(sizerRect.width>40&&viewRect.width>40))return;
+    const isRtl=Boolean(doc?.body?.classList?.contains?.('mod-rtl'));
     const ruler=content?.querySelector?.('.aw-ruler:not(.is-idle)');
-    const rightRail=ruler&&ruler.getBoundingClientRect().width>0?RULER_CLEARANCE:0;
+    const rulerRail=ruler&&ruler.getBoundingClientRect().width>0?RULER_CLEARANCE:0;
     const required=marginW+MARGIN_MIN_EXTRA;
     const avail={
-      left:sizerRect.left-viewRect.left>=required,
-      right:viewRect.right-sizerRect.right>=required+rightRail,
+      left:sizerRect.left-viewRect.left>=required+(isRtl?rulerRail:0),
+      right:viewRect.right-sizerRect.right>=required+(isRtl?0:rulerRail),
     };
     if(!avail.left&&!avail.right){scheduleClamp(sizer);return;}
 
-    // Pass 1: choose eligible notes (skipping callouts/tables that clip overflow) and enter margin
+    // Pass 1: choose eligible notes (skipping callouts/tables/embeds that clip overflow) and enter margin
     // mode together so every collapsed .aw-annot-room spacer settles before measuring final Y.
     const counts={left:0,right:0},selected=[];
     for(let i=0;i<notes.length;i++){
       const noteEl=notes[i],markEl=noteEl.closest?.('.aw-annot-target'),textEl=noteEl.querySelector?.('.aw-annot-pin .aw-annot-text');
-      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper'))continue;
+      if(!markEl||!textEl||markEl.closest?.('.callout, table, .el-table, .table-wrapper, .markdown-embed, .inline-embed'))continue;
       const meta=this.noteMeta.get(noteEl);
       const dir=meta?.spec?.dir||(noteEl.className.match(/aw-annot-(nw|n|ne|sw|s|se)\b/)||[])[1]||'se';
       const lineStyle=meta?.spec?.line||(noteEl.className.match(/aw-annot-(double|dashed|solid|wavy|spiral)\b/)||[])[1]||'double';
@@ -548,7 +555,7 @@ class Annotations extends Component{
       const targetY=targetRect.top-postSizerRect.top+targetRect.height/2;
       buckets[c.side].push({...c,x,height,desiredY:targetY-height/2});
     }
-    content?.classList?.toggle?.('aw-has-right-margin-annot',buckets.right.length>0);
+    content?.classList?.toggle?.('aw-has-right-margin-annot',buckets[isRtl?'left':'right'].length>0);
     const docHeight=Math.max(sizer.scrollHeight||0,Math.ceil(postSizerRect.height));
     for(const side of ['left','right']){
       if(!buckets[side].length)continue;
@@ -586,21 +593,93 @@ class Annotations extends Component{
     for(const k of STYLE_KEYS)if(spec[k]!==undefined)next[k]=spec[k];
     this.lastStyle=next;
   }
-  // Reading view: Obsidian renders ==text== as <mark>; the {note} is the text right after it.
+  // Reading view: Obsidian renders ==text== as <mark>; the {note} immediately follows it,
+  // either in a single text node or across inline rendered nodes (<code>, <em>, MathJax, etc.).
+  consumeReadingAnnotation(mark,doc){
+    const first=mark.nextSibling;
+    if(!first||first.nodeType!==3)return null;
+    const headText=String(first.textContent||'');
+    if(!headText.startsWith('{'))return null;
+    const direct=parseAnnotation(headText);
+    if(direct){first.textContent=direct.rest;return {found:direct,nodes:null};}
+    if(headText.includes('}')||headText.includes('\n'))return null;
+    const BLOCK=/^(?:BR|MARK|DIV|P|UL|OL|LI|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/;
+    const pieces=[{node:first,text:headText,isText:true}];
+    let total=headText.length,closeNode=null,closeIdx=-1;
+    for(let cur=first.nextSibling;cur&&total<=160;cur=cur.nextSibling){
+      if(cur.nodeType===3){
+        const t=String(cur.textContent||'');
+        const idx=t.indexOf('}');
+        const badBrace=t.indexOf('{'),badNl=t.indexOf('\n');
+        if(idx>=0){
+          if((badBrace>=0&&badBrace<idx)||(badNl>=0&&badNl<idx))return null;
+          closeNode=cur;closeIdx=idx;
+          pieces.push({node:cur,text:t.slice(0,idx+1),isText:true});
+          total+=idx+1;
+          break;
+        }
+        if(badBrace>=0||badNl>=0)return null;
+        pieces.push({node:cur,text:t,isText:true});
+        total+=t.length;
+      }else if(cur.nodeType===1){
+        if(BLOCK.test(String(cur.tagName||'').toUpperCase()))return null;
+        const mml=cur.querySelector?.('mjx-assistive-mml');
+        const t=String(mml?mml.textContent:cur.textContent||'');
+        if(t.includes('{')||t.includes('}')||t.includes('\n'))return null;
+        pieces.push({node:cur,text:t,isText:false});
+        total+=t.length;
+      }else return null;
+    }
+    if(!closeNode)return null;
+    const rawText=pieces.map(p=>p.text).join('');
+    const found=parseAnnotation(rawText);
+    if(!found)return null;
+    // Strip the opening "{" and closing "|options}" while preserving inline elements (code/math/em).
+    const body=rawText.slice(1,-1);
+    const bar=body.lastIndexOf('|');
+    let trimEnd=1; // closing "}"
+    if(bar>=0){
+      const suffix=body.slice(bar+1).trim();
+      const tailFromBar=body.slice(bar-(bar>0&&body[bar-1]==='\\'?1:0));
+      const parsedWithoutOpt=parseAnnotation(`{${body.slice(0,body.length-tailFromBar.length)}}`);
+      if(suffix&&parsedWithoutOpt&&parsedWithoutOpt.note===found.note){
+        trimEnd=tailFromBar.length+1;
+      }
+    }
+    const lastPiece=pieces[pieces.length-1];
+    const keepRich=trimEnd<=lastPiece.text.length&&typeof doc?.createDocumentFragment==='function';
+    const rest=String(closeNode.textContent||'').slice(closeIdx+1);
+    let nodes=null;
+    if(keepRich){
+      nodes=doc.createDocumentFragment();
+      const firstBody=pieces[0].text.slice(1);
+      if(firstBody)nodes.appendChild(doc.createTextNode(firstBody));
+      pieces[0].node.remove?.();
+      for(let i=1;i<pieces.length-1;i++)nodes.appendChild(pieces[i].node);
+      const tailKeep=lastPiece.text.slice(0,lastPiece.text.length-trimEnd);
+      if(tailKeep)nodes.appendChild(doc.createTextNode(tailKeep));
+      if(rest)closeNode.textContent=rest;
+      else closeNode.remove?.();
+    }else{
+      for(let i=0;i<pieces.length-1;i++)pieces[i].node.remove?.();
+      if(rest)closeNode.textContent=rest;
+      else closeNode.remove?.();
+    }
+    return {found,nodes};
+  }
   process(el,ctx){
     const counts=new Map();
     for(const mark of el.querySelectorAll('mark')){
-      const next=mark.nextSibling;
-      if(!next||next.nodeType!==3)continue;
-      const found=parseAnnotation(next.textContent);
-      if(!found)continue;
-      next.textContent=found.rest;
+      const consumed=this.consumeReadingAnnotation(mark,el.ownerDocument);
+      if(!consumed)continue;
+      const {found,nodes}=consumed;
       for(const name of targetClasses(found,mark.textContent))mark.classList.add(name);
       tint(mark,found);
       const note=noteNode(el.ownerDocument,found);
+      const holder=note.children[1];
+      const textEl=note.querySelector?.('.aw-annot-text')??[...(holder?.children||[])].find(c=>c.className==='aw-annot-text');
+      if(nodes&&textEl?.replaceChildren)textEl.replaceChildren(nodes);
       if(ctx){
-        const holder=note.children[1];
-        const textEl=note.querySelector?.('.aw-annot-text')??[...(holder?.children||[])].find(c=>c.className==='aw-annot-text');
         textEl?.setAttribute?.('tabindex','0');
         textEl?.setAttribute?.('role','button');
         const key=`${mark.textContent}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;

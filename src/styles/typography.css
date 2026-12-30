@@ -33,8 +33,10 @@ body {
   --link-external-color-hover: color-mix(in srgb, var(--ds-warm) 82%, var(--ds-heading));
   --link-decoration: none;
   --link-decoration-hover: underline;
+  --link-external-decoration: none;
+  --link-external-decoration-hover: underline;
   --link-decoration-thickness: 1px;
-  --link-unresolved-color: var(--ds-muted);
+  --link-unresolved-color: color-mix(in srgb, var(--ds-warm) 55%, var(--ds-muted));
   --link-unresolved-opacity: 1;
   --list-marker-color: rgba(var(--ds-tone-amber),.72);
   --list-marker-color-hover: var(--ds-warm);
@@ -68,7 +70,8 @@ body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):no
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline) {text-decoration-color: rgba(var(--ds-tone-amber),.36);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link):hover {text-decoration-color: currentColor;}
+:is(.markdown-rendered,.markdown-source-view) a.internal-link.is-unresolved {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
+:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
 .markdown-rendered mark {border-radius: 3px;padding: 0 .12em;color: inherit;}
 .markdown-rendered .footnotes {font-size: var(--ds-caption-size);color: var(--ds-muted);}
 /* Width is explicit even if Obsidian's readable-line-length preference is off. */

@@ -174,27 +174,71 @@ function ensureDay(data, date) {
 }
 // Editing time: minutes containing edits, plus pauses of at most IDLE_GAP minutes
 // between them. Once a continuous session reaches FOCUS_SPAN it all counts as focus.
+// Sessions split cleanly at local midnight so Day 1 focus/minutes never spill into Day 2.
 function recordActivity(data, session, now = Date.now()) {
   const minute = Math.floor(now/60000), gap = session.last == null ? Infinity : minute-session.last;
   if (gap <= 0) { if (gap < 0) session.last = minute; return 0; }
-  const added = gap <= IDLE_GAP ? gap : 1;
-  session.span = gap <= IDLE_GAP ? (session.span||0)+gap : 1; session.last = minute;
-  const day = ensureDay(data,dayKey(new Date(now)));
+  const date = dayKey(new Date(now));
+  const prevDate = session.day || (session.last != null ? dayKey(new Date(session.last * 60000)) : null);
+  const continuous = (!prevDate || prevDate === date) && gap <= IDLE_GAP;
+  const added = continuous ? gap : 1;
+  session.span = continuous ? (session.span||0)+gap : 1;
+  session.last = minute;
+  session.day = date;
+  const day = ensureDay(data, date);
   day.minutes = (day.minutes||0)+added;
   const focus = session.span < FOCUS_SPAN ? 0 : session.span-added < FOCUS_SPAN ? session.span : added;
   if (focus) day.focus = (day.focus||0)+focus;
   return added;
 }
-const TASK_DONE = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\]/gm;
+const TASK_DONE_LINE = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)/;
+const TASK_DONE_TEST = /^[ \t>]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\](?:[ \t]|$)/m;
 function doneTasks(doc, ranges) {
-  let total = 0, start = -1, end = -1;
-  const flush = () => { if (end >= 0) total += (doc.sliceString(start,end).match(TASK_DONE)||[]).length; };
+  const spans = [];
+  let start = -1, end = -1;
+  const push = () => { if (end >= 0) spans.push([start, end]); };
   for (const [from,to] of ranges) {
     const a = doc.lineAt(from).from, b = doc.lineAt(to).to;
     if (a <= end) { end = Math.max(end,b); continue; }
-    flush(); start = a; end = b;
+    push(); start = a; end = b;
   }
-  flush(); return total;
+  push();
+  if (!spans.length) return 0;
+  // Fast path: skip prefix scan when no touched line looks like a completed task.
+  let hasCandidate = false;
+  for (const [a,b] of spans) {
+    if (TASK_DONE_TEST.test(doc.sliceString(a,b))) { hasCandidate = true; break; }
+  }
+  if (!hasCandidate) return 0;
+  // Scan from line 0 through the last touched line to exclude YAML front matter and fenced code.
+  const maxEnd = spans[spans.length-1][1];
+  const lines = doc.sliceString(0, maxEnd).split('\n');
+  let i = 0, pos = 0, fence = null, total = 0;
+  if (lines[0]?.replace(/\r$/,'').trim() === '---') {
+    let close = 1;
+    while (close < lines.length && !/^(?:---|\.\.\.)\s*$/.test(lines[close].replace(/\r$/,''))) close++;
+    if (close < lines.length) {
+      for (let k = 0; k <= close; k++) pos += lines[k].length + 1;
+      i = close + 1;
+    }
+  }
+  for (; i < lines.length; i++) {
+    const raw = lines[i], lineFrom = pos, lineTo = pos + raw.length;
+    pos = lineTo + 1;
+    const clean = raw.replace(/\r$/,'');
+    const quotePrefix = /^(?:\s*>)*/.exec(clean)[0], quoteDepth = (quotePrefix.match(/>/g)||[]).length;
+    const body = clean.slice(quotePrefix.length);
+    if (fence) {
+      if (quoteDepth < fence.quotes) { fence = null; }
+      else if (new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)) { fence = null; continue; }
+      else continue;
+    }
+    const open = /^\s*(`{3,}|~{3,})(.*)$/.exec(body);
+    if (open && !(open[1][0]==='`' && open[2].includes('`'))) { fence = {char:open[1][0],len:open[1].length,quotes:quoteDepth}; continue; }
+    if (!TASK_DONE_LINE.test(clean)) continue;
+    if (spans.some(([a,b]) => lineFrom >= a && lineFrom <= b)) total++;
+  }
+  return total;
 }
 // Net change of checked task lines, reading only the lines a transaction touched.
 function taskDelta(tr) {

@@ -111,7 +111,7 @@ class FigureTools extends Component {
     if(el.matches?.(FIGURE))figures.push(el);
     for(const figure of figures){
       syncCaption(figure);
-      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,ctx);
+      if(ctx?.getSectionInfo?.(el))this.contexts.set(figure,{ctx,el});
     }
   }
   // The Markdown view a figure belongs to; null for figures in embedded notes, hover previews
@@ -123,7 +123,7 @@ class FigureTools extends Component {
   hover(event){
     if(!this.enabled()||this.gesture)return;
     const figure=event.target?.closest?.(FIGURE);
-    if(!figure||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
+    if(!figure||figure.classList?.contains?.('is-collapsed')||!figure.closest('.markdown-preview-view,.markdown-source-view')||figure.parentElement?.closest?.('.callout,blockquote')||!this.viewOf(figure))return;
     if(this.decorated.has(figure)&&figure.querySelector(':scope > .aw-figure-bar')){
       syncCaption(figure);syncPressed(figure);return;
     }
@@ -376,9 +376,13 @@ class FigureTools extends Component {
     }
     // Reading view: where the figure's section is now (Obsidian moves unchanged sections without
     // running post-processors again), in the file the view shows now (it may have been renamed).
-    const info=this.contexts.get(figure)?.getSectionInfo?.(figure),file=view.file;
+    const entry=this.contexts.get(figure),ctx=entry?.ctx??entry,sectionEl=entry?.el??null;
+    const info=ctx?.getSectionInfo?.(figure)||ctx?.getSectionInfo?.(sectionEl),file=view.file;
     if(!info||!(file instanceof TFile))return null;
-    const line=info.lineStart,shown=String(info.text??'').split(/\r?\n/);
+    const line=info.lineStart,lineEnd=Number.isInteger(info.lineEnd)?info.lineEnd:line;
+    const shown=String(info.text??'').split(/\r?\n/);
+    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]):[];
+    const figOrdinal=Math.max(0,sectionFigs.indexOf(figure));
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
@@ -389,8 +393,13 @@ class FigureTools extends Component {
         }
         lines.push(data.slice(start));
         const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
-        const block=Edit.findBlock(lines,line);
-        const same=block&&block.start===line&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
+        const direct=Edit.findBlock(lines,line);
+        let block=direct&&direct.start===line?direct:null;
+        if(!block&&!direct&&lineEnd>line){
+          const inSection=Edit.findBlocksInRange(lines,line,lineEnd);
+          block=inSection[figOrdinal]??null;
+        }
+        const same=block&&block.start>=line&&(lineEnd<=line||block.end<=lineEnd)&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');
         const next=change(lines,block);
         changed=next.length!==lines.length||next.some((l,i)=>l!==lines[i]);

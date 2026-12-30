@@ -48,7 +48,9 @@
   .aw-view :is(.aw-chip,.aw-tab,.aw-segment-item,.aw-file-row,.aw-day-row,.aw-cell) {transition:none;transform:none !important;}
 }
 @media (forced-colors:active) {
-  .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab,.aw-brand-mark) {background:Canvas;}
+  .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab,.aw-brand-mark) {background:Canvas;border:1px solid ButtonBorder;}
+  body:is(.theme-light,.theme-dark) .aw-view .aw-chip.aw-new-note,
+  body:is(.theme-light,.theme-dark) .aw-view .aw-primary {border:1px solid ButtonBorder;}
 }
 @media print {
   .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab) {box-shadow:none;background:#fff;}

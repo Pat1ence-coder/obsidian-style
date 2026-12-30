@@ -24,7 +24,7 @@ class FigureModal extends Modal {
       this.from=curFrom;this.to=curTo;
       this.sources=selected.map(item=>({reference:item.text}));
       this.layout=selected.length>1?'grid-2':'single';
-      this.width=selected.length===1&&selected[0].width?String(selected[0].width):'640';
+      this.width=selected.length===1&&(selected[0].size||selected[0].width)?String(selected[0].size||selected[0].width):'640';
     }else{
       // Mixed prose or non-image selection: insert after the selection line instead of deleting user prose.
       const insertPos=rawSel?{line:curTo.line,ch:editor.getLine(curTo.line).length}:curTo;
@@ -156,7 +156,7 @@ function convertSelection(editor) {
   const lines=editor.getValue().split(/\r?\n/);
   if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
   const mode=found.length>1?'grid-2':'center';
-  const width=found.length===1&&found[0].width?String(found[0].width):'';
+  const width=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
   const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
   const before=editor.getRange({line:0,ch:0},from);
   const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};

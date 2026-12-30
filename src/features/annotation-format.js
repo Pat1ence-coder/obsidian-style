@@ -41,8 +41,9 @@ function option(word){
 }
 const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
 const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
-const plainNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
-const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
+const unescNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
+const plainNote=s=>normalizeTargetForMatch(s).replace(/\\([a-zA-Z]+|[\\`*_{}[\]()#+\-.!~|$])/g,'$1').replace(/[\u2061-\u2064\s]+/g,'');
+const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||unescNote(raw.note)===unescNote(rendered.note)||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
 // Split/rejoin preserving each line's original EOL so mixed CRLF/LF documents stay aligned on rewrite.
 function splitLines(text){
   const source=String(text||''),lines=[],eols=[];
@@ -200,14 +201,10 @@ function scanCodeSpans(s,onSpan){
   }
   return out;
 }
-// Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
-function maskVerbatimInLine(line){
-  return scanCodeSpans(line,full=>' '.repeat(full.length))
-    .replace(INLINE_MATH,m=>' '.repeat(m.length))
-    .replace(/%%.*?%%|<!--.*?-->/g,m=>' '.repeat(m.length));
-}
-// Mask multi-line Obsidian (%%...%%) and HTML (<!--...-->) comments across lines, preserving offsets.
-function maskLineComments(line,state){
+// Mask inline code spans and Obsidian (%%...%%) / HTML (<!--...-->) comments in one left-to-right
+// pass, preserving character offsets: backticks inside active comments never swallow --> / %%,
+// and comment markers inside backtick code spans never open a comment.
+function maskLineCodeAndComments(line,state){
   let i=0,out='';
   while(i<line.length){
     if(state.obs){
@@ -220,18 +217,32 @@ function maskLineComments(line,state){
       if(end<0){out+=' '.repeat(line.length-i);break;}
       out+=' '.repeat(end+3-i);i=end+3;state.html=false;continue;
     }
-    const nextObs=line.indexOf('%%',i),nextHtml=line.indexOf('<!--',i);
-    if(nextObs<0&&nextHtml<0){out+=line.slice(i);break;}
-    if(nextObs>=0&&(nextHtml<0||nextObs<nextHtml)){
-      out+=line.slice(i,nextObs)+'  ';i=nextObs+2;state.obs=true;
-    }else{
-      out+=line.slice(i,nextHtml)+'    ';i=nextHtml+4;state.html=true;
+    if(line[i]==='`'){
+      let n=0;while(i+n<line.length&&line[i+n]==='`')n++;
+      let j=i+n,found=-1;
+      while(j<line.length){
+        if(line[j]!=='`'){j++;continue;}
+        let m=0;while(j+m<line.length&&line[j+m]==='`')m++;
+        if(m===n){found=j;break;}
+        j+=m;
+      }
+      if(found>=0){out+=' '.repeat(found+n-i);i=found+n;continue;}
+      out+=line.slice(i,i+n);i+=n;continue;
     }
+    if(line.startsWith('%%',i)){out+='  ';i+=2;state.obs=true;continue;}
+    if(line.startsWith('<!--',i)){out+='    ';i+=4;state.html=true;continue;}
+    out+=line[i++];
   }
   return out;
 }
-// Scan a Markdown document (or section), skipping YAML front matter, fenced code (including inside
-// blockquotes/callouts), $$ math blocks, and single/multi-line Obsidian & HTML comments.
+// Replace inline code, inline math and comments with equal-length spaces so character offsets stay exact.
+function maskVerbatimInLine(line){
+  return maskLineCodeAndComments(String(line||''),{obs:false,html:false})
+    .replace(INLINE_MATH,m=>' '.repeat(m.length));
+}
+// Scan a Markdown document (or section), skipping YAML front matter, fenced & 4-space indented code
+// (including inside blockquotes/callouts), $$ math blocks (standalone or with opening content),
+// and single/multi-line Obsidian & HTML comments.
 function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
   const source=String(markdown||''),rawLines=source.split(/\r?\n/),out=[];
   const starts=[];
@@ -240,7 +251,7 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     starts.push(offset);
     offset+=line.length+(source[offset+line.length]==='\r'?2:1);
   }
-  let i=0,fence=null,mathBlock=false;
+  let i=0,fence=null,mathBlock=false,inParagraph=false,inList=false,prevQuoteDepth=0;
   const commentState={obs:false,html:false};
   if(allowFrontMatter&&rawLines[0]?.trim()==='---'){
     let end=1;while(end<rawLines.length&&!/^(?:---|\.\.\.)\s*$/.test(rawLines[end]))end++;
@@ -250,20 +261,30 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     const raw=rawLines[i],lineStart=starts[i];
     const quotePrefix=/^(?:\s*>)*/.exec(raw)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
     const body=raw.slice(quotePrefix.length);
+    if(quoteDepth!==prevQuoteDepth){inParagraph=false;inList=false;prevQuoteDepth=quoteDepth;}
     if(fence){
       if(quoteDepth<fence.quotes){fence=null;}
-      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
+      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;inParagraph=false;continue;}
       else continue;
     }
     if(!commentState.obs&&!commentState.html){
-      if(/^\s*\$\$\s*$/.test(body)){mathBlock=!mathBlock;continue;}
-      if(mathBlock)continue;
+      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
+      const dollarPairs=(bodyNoCode.match(/(?<!\\)\$\$/g)||[]).length;
+      if(mathBlock){
+        if(dollarPairs>0){mathBlock=false;inParagraph=false;}
+        continue;
+      }
+      if(/^\s*\$\$/.test(body)&&dollarPairs%2===1){mathBlock=true;inParagraph=false;continue;}
+      if(!inParagraph&&!inList&&/^(?: {4,}|\t)/.test(body)&&body.trim())continue;
       const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
-      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
+      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};inParagraph=false;continue;}
     }
     if(mathBlock)continue;
-    const noCode=scanCodeSpans(raw,full=>' '.repeat(full.length));
-    const masked=maskLineComments(noCode,commentState)
+    if(!body.trim()){inParagraph=false;inList=false;continue;}
+    if(/^\s*(?:[-*+]|\d+[.)])\s/.test(body)){inList=true;inParagraph=true;}
+    else if(/^\s*(?:#{1,6}(?:\s|$)|\||(?:[-*_]\s*){3,}$)/.test(body)){inParagraph=false;inList=false;}
+    else{if(!/^\s/.test(body))inList=false;inParagraph=true;}
+    const masked=maskLineCodeAndComments(raw,commentState)
       .replace(INLINE_MATH,m=>' '.repeat(m.length));
     for(const a of findAnnotations(masked,0,raw)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});

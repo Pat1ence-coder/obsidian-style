@@ -53,7 +53,8 @@ class FolderNotes extends Component {
   handleClick(event) {
     if(this.stopped || !this.plugin.data.settings.folderNotes || event.button!==0 || event.defaultPrevented)return;
     const target=event.target?.closest ? event.target : event.target?.parentElement;
-    if(!target?.closest('.workspace-leaf-content[data-type="file-explorer"]'))return;
+    const pane=target?.closest('.workspace-leaf-content[data-type="file-explorer"]');
+    if(!pane)return;
     const action=target.closest('.nav-header .nav-action-button');
     if(action && this.getFolder()){
       // Match icons, not translated labels or button positions. Only the file
@@ -62,7 +63,8 @@ class FolderNotes extends Component {
         : action.querySelector?.('.lucide-edit, .lucide-file-plus, .lucide-pen-line, .lucide-square-pen') ? 'note' : null;
       if(kind){
         event.preventDefault(); event.stopImmediatePropagation();
-        void this.createItem(kind); return;
+        const originLeaf=this.app.workspace.getLeavesOfType('file-explorer').find(l=>l.view?.containerEl===pane||l.view?.containerEl?.contains?.(pane))||null;
+        void this.createItem(kind,originLeaf); return;
       }
     }
     const row=target.closest('.nav-folder-title[data-path], .nav-file-title[data-path]');
@@ -89,7 +91,7 @@ class FolderNotes extends Component {
   }
   createNote(){return this.createItem('note');}
   createFolder(){return this.createItem('folder');}
-  async createItem(kind) {
+  async createItem(kind,originLeaf=null) {
     const folder=this.getFolder();
     if(!folder || this.creating)return;
     this.creating=true;
@@ -109,12 +111,18 @@ class FolderNotes extends Component {
       if(!created)throw Error('没有可用的名称');
       if(this.stopped)return;
       if(isFolder){
-        const explorer=this.app.workspace.getLeavesOfType('file-explorer')[0];
+        const leaves=this.app.workspace.getLeavesOfType('file-explorer');
+        const active=this.app.workspace.activeLeaf;
+        const explorer=(originLeaf&&leaves.includes(originLeaf)?originLeaf:null)
+          ||(active&&leaves.includes(active)?active:null)
+          ||leaves[0]||null;
         if(explorer){
           // Same file-explorer state used by the native new-folder action:
           // reveal the new folder and enter inline rename without opening a note.
           await explorer.setViewState({type:'file-explorer',state:{newFile:created.path},active:true});
           if(!this.stopped)await this.app.workspace.revealLeaf(explorer);
+        }else if(typeof this.app.workspace.ensureSideLeaf==='function'){
+          await this.app.workspace.ensureSideLeaf('file-explorer','left',{active:true,reveal:true,state:{newFile:created.path}});
         }
         this.plugin.scheduleRefresh();
       // As Obsidian's own new note: focused, in the editor, with the title selected for renaming.

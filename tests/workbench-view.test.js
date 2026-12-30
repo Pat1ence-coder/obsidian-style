@@ -411,4 +411,19 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/body:not\(\.is-mobile\) \.workspace \.workspace-split\.mod-sidedock \.workspace-sidedock-vault-profile \{background-color: transparent;border-top: 0;\}/);
   assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-root \.view-header \{margin: 0;padding: 0 10px;/);
   assert.match(snippet,/\.callout\[data-callout="table"\] > \.callout-content \{display:block !important;height:auto !important;overflow:visible;\}/);
+  // 10. Round-5 guards: Dark Mode core accent controls contrast, clickable-icon hover preservation, macOS Settings dropdown, dark print <mark> & --code-tag, forced-colors, Decor RTL/mobile/z-index, Find bar transparency, --icon-color-active, unresolved/external links, and table add-btn border.
+  assert.match(snippet,/body\.theme-dark :is\([\s\S]*?\.tag-pane-tag\.is-active[\s\S]*?\.flair\.mod-pop[\s\S]*?\) \{color: var\(--ds-on-accent\);\}/);
+  assert.match(snippet,/\.clickable-icon:not\(\.is-active,\.mod-warning,\.mod-cta,\.metadata-property-warning-icon,\[aria-disabled="true"\],:disabled\):hover/);
+  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown[\s\S]*?box-shadow: none;/);
+  assert.match(snippet,/--code-tag:#222;/);
+  assert.match(snippet,/color-scheme:light;/);
+  assert.match(snippet,/\.print \.markdown-preview-view mark \{color:var\(--ds-text\);\}/);
+  assert.match(snippet,/--icon-color-active: var\(--ds-accent\);/);
+  assert.match(snippet,/--link-external-decoration: none;/);
+  assert.match(snippet,/a\.internal-link\.is-unresolved \{text-decoration: underline dashed/);
+  assert.match(snippet,/--table-add-button-border-width: 1px;/);
+  assert.match(snippet,/\.mod-active \.document-search-container \{background-color: transparent;\}/);
+  assert.match(plugin,/inset-inline-end: 28px;/);
+  assert.match(plugin,/body\.is-mobile \.aw-decor,\s*body\.is-screenshotting \.aw-decor/);
+  assert.match(plugin,/@media \(forced-colors:active\) \{[\s\S]*?\.aw-has-ruler \.aw-ruler \{display: none !important;\}/);
 });

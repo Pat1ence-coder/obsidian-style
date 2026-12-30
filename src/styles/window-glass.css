@@ -62,6 +62,7 @@
     background: var(--ds-glass-paper-grain) 0 0 / 200px 200px repeat;
   }
   body.aw-glass:not(.is-translucent):not(.is-popout-modal) .workspace {background: transparent;}
+  body.aw-glass:not(.is-translucent):not(.is-popout-modal) .mod-active .document-search-container {background-color: transparent;}
 }
 
 /* -------------------------------------------------------------------------- */
@@ -123,6 +124,9 @@
     .cm-editor,
     .cm-scroller
   ) {
+    background: transparent !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-active .document-search-container {
     background: transparent !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .status-bar {

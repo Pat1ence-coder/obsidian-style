@@ -1019,3 +1019,44 @@ test('round-4 guards: unmasked annotation bodies, table pipe escaping, math/colo
   assert.equal(scrollCall?.opts?.center,true);
   assert.equal(scrollCall?.opts?.highlight,true);
 });
+
+test('round-5 guards: annotation scanner edge cases, Live Preview masked target, Reading View inline-markdown {note} and RTL/embed margin guards',()=>{
+  // 1. Scanner skips 4-space indented code, non-standalone $$ blocks, and handles backticks inside HTML/Obsidian comments.
+  const doc=[
+    '    ==indented fake=={skip}',
+    '',
+    '- 列表项',
+    '    ==列表续行合法=={ok}',
+    '',
+    '$$ a + b',
+    '==math block fake=={skip}',
+    '$$',
+    '<!-- `foo --> bar`',
+    '==after html comment=={found1}',
+    '%%',
+    '`foo %% bar`',
+    '==after obs comment=={found2}',
+    '`<!--` ==after code html=={found3}',
+  ].join('\n');
+  const found=A.collectNoteAnnotations(doc);
+  assert.deepEqual(found.map(x=>[x.target,x.note]),[
+    ['列表续行合法','ok'],
+    ['after html comment','found1'],
+    ['after obs comment','found2'],
+    ['after code html','found3'],
+  ]);
+
+  // 2. Live Preview masked scanning preserves == inside inline code and inline math.
+  const lpLine='目标：==use `a==b` here=={check equality} 以及 ==if $a==b$ then=={math check}';
+  const lpMasked=A.maskVerbatimInLine(lpLine);
+  const lpFound=A.findAnnotations(lpMasked,0,lpLine);
+  assert.deepEqual(lpFound.map(x=>[lpLine.slice(x.targetFrom,x.targetTo),x.note]),[
+    ['use `a==b` here','check equality'],
+    ['if $a==b$ then','math check'],
+  ]);
+
+  // 3. Reading View matchesSpec matches rendered inline code, emphasis, and MathJax text back to source.
+  assert.equal(A.replaceSectionAnnotation('==重要概念=={见 `foo` 定义}','重要概念',{...A.DEFAULTS,note:'见 foo 定义'},0,'{改注}'),'==重要概念=={改注}');
+  assert.equal(A.replaceSectionAnnotation('==重点=={见 *说明*|红}','重点',{...A.DEFAULTS,note:'见 说明',color:'red'},0,'{改注|绿}'),'==重点=={改注|绿}');
+  assert.equal(A.replaceSectionAnnotation('==时间复杂度=={上界为 $O(n \\log n)$ 推导}','时间复杂度',{...A.DEFAULTS,note:'上界为 𝑂(𝑛log\u2061𝑛) 推导'},0,'{已改公式}'),'==时间复杂度=={已改公式}');
+});

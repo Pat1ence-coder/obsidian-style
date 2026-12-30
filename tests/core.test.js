@@ -219,3 +219,20 @@ test('dailyGoal and statusBar settings validate, and same-day empty new notes re
   assert.equal(C.retractEmptyNewNote(d,'written.md',day),false,'written note keeps its count');
   assert.equal(d.days[day].notes,1);
 });
+
+test('round-5 core guards: midnight rollover never produces focus > minutes, and taskDelta ignores frontmatter, fenced code and - [x]foo',()=>{
+  const d=setup(),s={last:null,span:0};
+  let t=new Date(2026,3,1,23,36,0).getTime();
+  for(let i=0;i<24;i++){C.recordActivity(d,s,t);t+=60000;}
+  const tNext=new Date(2026,3,2,0,1,0).getTime();
+  C.recordActivity(d,s,tNext);
+  assert.equal(d.days['2026-04-01'].minutes,24);
+  assert.equal(d.days['2026-04-02'].minutes,1);
+  assert.equal(d.days['2026-04-02'].focus||0,0,'Day 2 focus never exceeds Day 2 minutes');
+
+  const doc=text=>({sliceString:(a,b)=>text.slice(a,b),lineAt:pos=>({from:text.lastIndexOf('\n',pos-1)+1,to:text.indexOf('\n',pos)<0?text.length:text.indexOf('\n',pos)})});
+  const tr=(before,after)=>({startState:{doc:doc(before)},newDoc:doc(after),changes:{iterChanges:fn=>fn(0,before.length,0,after.length)}});
+  const before='---\ntags:\n  - [ ] fm\n---\n\n```md\n- [ ] code\n```\n\n- [ ]nospace\n- [ ] real task\n';
+  const after ='---\ntags:\n  - [x] fm\n---\n\n```md\n- [x] code\n```\n\n- [x]nospace\n- [x] real task\n';
+  assert.equal(C.taskDelta(tr(before,after)),1,'only real task outside frontmatter/code counts');
+});

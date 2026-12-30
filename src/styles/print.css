@@ -29,9 +29,10 @@
     --ds-accent:#222; --ds-accent-hover:#222; --ds-accent-soft:#fff;
     --ds-border:#ccc; --ds-rule:#777; --ds-code-bg:#f5f5f5;
     --ds-shadow:none;
-    --code-keyword:#333; --code-string:#333; --code-function:#222; --code-property:#222; --code-value:#333;
+    --code-keyword:#333; --code-string:#333; --code-function:#222; --code-property:#222; --code-value:#333; --code-tag:#222;
     --text-normal:#111; --text-muted:#444; --text-faint:#555; --text-on-accent:#fff;
     --background-primary:#fff; --background-secondary:#fff;
+    color-scheme:light;
     font-family:var(--ds-font-academic);
     font-size:10.5pt;
     color:#111;
@@ -53,6 +54,7 @@
     overflow:visible;
   }
   .print .markdown-preview-view {color:var(--ds-text);}
+  .print .markdown-preview-view mark {color:var(--ds-text);}
   .markdown-preview-view .markdown-preview-sizer {width:100%;max-width:none;margin:0;padding:0;min-height:0;}
   .markdown-rendered .inline-title {font-size:var(--ds-title-size);font-family:var(--ds-font-academic-heading);text-align:center;margin:0 0 16pt;}
   .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {break-after:avoid;page-break-after:avoid;margin-block-start:14pt;margin-block-end:6pt;}

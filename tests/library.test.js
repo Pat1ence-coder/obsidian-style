@@ -307,3 +307,33 @@ test('round-3 library guards: failed set clears on create/rename/delete and sync
   listeners.create(new TFile('img/new.png'));
   assert.equal(lib.failed.has('img/new.png'),false,'create clears failed path');
 });
+
+test('round-5 library guards: Lightbox reacts to delete/rename without orphan ratings or pool[0] fallback',()=>{
+  const {lib,files,TFile,exports}=loadLibrary();
+  const f1=new TFile('assets/a1.png'),f2=new TFile('assets/a2.png');
+  files.push(f1,f2);
+  lib.setRating('assets/a1.png',3);lib.setRating('assets/a2.png',2);
+  const vaultHandlers={};
+  lib.app.vault.on=(ev,fn)=>{vaultHandlers[ev]=fn;return {ev,fn};};
+  lib.app.vault.offref=ref=>{if(vaultHandlers[ref.ev]===ref.fn)delete vaultHandlers[ref.ev];};
+  const view={app:lib.app,library:lib,list:lib.items()};
+  const modal=new exports.ImagePreviewModal(view,'assets/a2.png');
+  let closed=false,rendered=0;
+  modal.close=()=>{closed=true;modal.onClose();};
+  modal.render=()=>{rendered++;};
+  modal.contentEl={addClass(){},empty(){},ownerDocument:{addEventListener(){},removeEventListener(){}}};
+  modal.onOpen();
+  // Rename follows the file and re-renders.
+  f2.path='assets/a2-renamed.png';
+  vaultHandlers.rename(f2,'assets/a2.png');
+  assert.equal(modal.path,'assets/a2-renamed.png');
+  assert.equal(closed,false);
+  assert.ok(rendered>=2);
+  // Delete closes the modal and current() does not fall back to pool[0].
+  files.splice(1,1);
+  view.list=lib.items();
+  vaultHandlers.delete(f2);
+  assert.equal(closed,true);
+  assert.equal(modal.current().item,null);
+  assert.equal(lib.plugin.data.library.ratings['assets/a1.png'],3);
+});

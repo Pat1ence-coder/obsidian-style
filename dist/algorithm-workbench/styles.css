@@ -194,7 +194,9 @@
   .aw-view :is(.aw-chip,.aw-tab,.aw-segment-item,.aw-file-row,.aw-day-row,.aw-cell) {transition:none;transform:none !important;}
 }
 @media (forced-colors:active) {
-  .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab,.aw-brand-mark) {background:Canvas;}
+  .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab,.aw-brand-mark) {background:Canvas;border:1px solid ButtonBorder;}
+  body:is(.theme-light,.theme-dark) .aw-view .aw-chip.aw-new-note,
+  body:is(.theme-light,.theme-dark) .aw-view .aw-primary {border:1px solid ButtonBorder;}
 }
 @media print {
   .aw-view :is(.aw-card,.aw-panel,.aw-chip,.aw-tab) {box-shadow:none;background:#fff;}
@@ -417,6 +419,11 @@ body:is(.aw-glass,.is-translucent) .aw-view {background:transparent;}
 .aw-figure-modal .aw-figure-list {max-height:320px;overflow-y:auto;margin:12px 0;}
 .aw-figure-modal .aw-figure-list .setting-item {gap:8px;flex-wrap:wrap;}
 .aw-figure-modal .aw-figure-list .setting-item-description {overflow-wrap:anywhere;}
+@media (forced-colors:active) {
+  .aw-view .aw-segment {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell {border:1px solid ButtonBorder;}
+  .aw-view button.aw-cell[aria-pressed="true"] {outline:2px solid Highlight;outline-offset:1px;}
+}
 
 /* Source: src/styles/workbench-glass.css */
 /* Dashboard look: a white workbench. A plain title bar with a segmented control, and the board
@@ -576,7 +583,8 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 }
 
 @media (forced-colors:active) {
-  body:is(.theme-light,.theme-dark) .aw-view :is(.aw-card,.aw-tabs,.aw-chip,.aw-kpi) {background: Canvas;}
+  body:is(.theme-light,.theme-dark) .aw-view :is(.aw-card,.aw-panel,.aw-tabs,.aw-tab,.aw-chip,.aw-kpi,.aw-brand-mark) {background: Canvas;border: 1px solid ButtonBorder;}
+  body:is(.theme-light,.theme-dark) .aw-view .aw-tab[aria-pressed="true"] {border-color: Highlight;outline: 1px solid Highlight;}
   .aw-view .aw-kpi-glow {display: none;}
 }
 @media print {
@@ -603,6 +611,7 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 .callout[data-callout="figure"][data-callout-metadata="left"] > .aw-figure-bar {left:8px;transform:none;}
 .callout[data-callout="figure"][data-callout-metadata="right"] > .aw-figure-bar {left:auto;right:8px;transform:none;}
 .aw-figure-editable:hover > .aw-figure-bar,.aw-figure-editable:focus-within > .aw-figure-bar,.aw-figure-resizing > .aw-figure-bar {opacity:1;pointer-events:auto;}
+.callout[data-callout="figure"].is-collapsed > .aw-figure-bar {display:none;}
 .aw-figure-bar-label {padding:0 4px 0 7px;font-size:11px;color:var(--ds-faint,var(--text-faint));}
 button.aw-figure-option {
   display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;padding:0;margin:0;
@@ -970,13 +979,21 @@ body.mod-rtl .aw-has-right-margin-annot .aw-ruler:is(:hover,.is-dragging)::befor
 body:is(.theme-light,.theme-dark) .aw-decor {
   display: block;
   position: fixed;
-  z-index: 20;
-  right: 28px;
+  z-index: 10;
+  inset-inline-end: 28px;
   bottom: 34px;
   width: min(128px, 12vw);
   height: auto;
   pointer-events: none;
   filter: drop-shadow(0 12px 18px rgba(0,0,0,.18));
+}
+body.is-mobile .aw-decor,
+body.is-screenshotting .aw-decor,
+body:is(.theme-light,.theme-dark) .aw-decor[hidden] {display: none !important;}
+@media (forced-colors:active) {
+  body:is(.theme-light,.theme-dark) .aw-has-ruler .aw-ruler {display: none !important;}
+  body:is(.theme-light,.theme-dark) .aw-has-ruler :is(.cm-scroller,.markdown-preview-view) {scrollbar-width: auto !important;}
+  body:is(.theme-light,.theme-dark) .aw-has-ruler :is(.cm-scroller,.markdown-preview-view)::-webkit-scrollbar:vertical {width: auto !important;}
 }
 @media print {
   .aw-ruler,.aw-decor {display: none !important;}

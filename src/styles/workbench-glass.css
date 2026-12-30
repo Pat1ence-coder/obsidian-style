@@ -155,7 +155,8 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 }
 
 @media (forced-colors:active) {
-  body:is(.theme-light,.theme-dark) .aw-view :is(.aw-card,.aw-tabs,.aw-chip,.aw-kpi) {background: Canvas;}
+  body:is(.theme-light,.theme-dark) .aw-view :is(.aw-card,.aw-panel,.aw-tabs,.aw-tab,.aw-chip,.aw-kpi,.aw-brand-mark) {background: Canvas;border: 1px solid ButtonBorder;}
+  body:is(.theme-light,.theme-dark) .aw-view .aw-tab[aria-pressed="true"] {border-color: Highlight;outline: 1px solid Highlight;}
   .aw-view .aw-kpi-glow {display: none;}
 }
 @media print {
