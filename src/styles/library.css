@@ -320,7 +320,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   transform: translateX(-50%);
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(16,24,40,.54);
+  background: rgba(16,24,40,.72);
   color: #fff;
   font: 500 11px/1.4 var(--ds-font-mono, var(--font-monospace));
   pointer-events: none;
@@ -423,4 +423,12 @@ body.theme-dark .aw-lib-modal .aw-lib-inspect-star:not(.is-on) {color: rgba(255,
   .aw-lib .aw-lib-tag[aria-pressed="true"],
   .aw-lib .aw-lib-size[aria-pressed="true"],
   .aw-lib .aw-lib-tool[aria-pressed="true"] {border: 1px solid Highlight;outline: 1px solid Highlight;}
+  body:is(.theme-light,.theme-dark) .aw-lib .aw-lib-star:not(.is-on),
+  .aw-lib .aw-lib-star:not(.is-on) {color: GrayText;opacity: .45;}
+  body:is(.theme-light,.theme-dark) .aw-lib .aw-lib-star.is-on,
+  .aw-lib .aw-lib-star.is-on {color: Highlight;opacity: 1;}
+  body:is(.theme-light,.theme-dark) .aw-lib-modal button.aw-lib-inspect-star:not(.is-on),
+  .aw-lib-modal button.aw-lib-inspect-star:not(.is-on) {color: GrayText;border: 1px dashed ButtonBorder;background: Canvas;opacity: .6;}
+  body:is(.theme-light,.theme-dark) .aw-lib-modal button.aw-lib-inspect-star.is-on,
+  .aw-lib-modal button.aw-lib-inspect-star.is-on {color: HighlightText;border: 1px solid Highlight;background: Highlight;opacity: 1;}
 }

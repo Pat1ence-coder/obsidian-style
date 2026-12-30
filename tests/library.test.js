@@ -436,3 +436,45 @@ test('round-7 library guards: Lightbox ignores .md churn, refreshes on out-of-fo
   for(const fn of [...(listeners.rename||[])])fn(a1,'a/1.png');
   assert.equal(closed,true);
 });
+
+test('round-8 library guards: create clears stale caches, probe/card drop stale decode callbacks and decode error refreshes views',()=>{
+  const {lib,files,TFile}=loadLibrary();
+  const listeners={};
+  lib.app.vault.on=(ev,fn)=>{(listeners[ev]??=[]).push(fn);return {ev,fn};};
+  lib.onload();
+
+  // 1. vault create clears stale dims/palettes for the same path.
+  lib.dims.set('pic/a.png',{w:100,h:100});
+  lib.palettes.set('pic/a.png',{colors:['blue'],palette:['#336699']});
+  const f1=new TFile('pic/a.png');
+  f1.stat={mtime:1000,size:512};
+  files.push(f1);
+  for(const fn of listeners.create||[])fn(f1);
+  assert.equal(lib.dims.has('pic/a.png'),false);
+  assert.equal(lib.palettes.has('pic/a.png'),false);
+
+  // 2. probe() discards stale onload after file is replaced at the same path, and failed probe refreshes views (countEl.title).
+  const imgs=[];
+  const fakeDoc={defaultView:{Image:class{constructor(){imgs.push(this);}}}};
+  let changedCalls=0;
+  const origChanged=lib.changed.bind(lib);
+  lib.changed=()=>{changedCalls++;origChanged();};
+
+  lib.probe([{path:'pic/a.png',w:0}],fakeDoc,{needColor:false});
+  assert.equal(imgs.length,1);
+  const f2=new TFile('pic/a.png');
+  f2.stat={mtime:2000,size:1024};
+  files.splice(0,files.length,f2);
+  imgs[0].naturalWidth=999;imgs[0].naturalHeight=888;
+  imgs[0].onload();
+  assert.equal(lib.dims.has('pic/a.png'),false,'stale probe onload for replaced TFile is discarded');
+
+  // Active file decode failure marks failed and triggers changed() so countEl.title clears.
+  const beforeErrChanged=changedCalls;
+  lib.probe([{path:'pic/a.png',w:0}],fakeDoc,{needColor:false});
+  assert.equal(imgs.length,2);
+  imgs[1].naturalWidth=0;imgs[1].naturalHeight=0;
+  imgs[1].onerror();
+  assert.equal(lib.failed.has('pic/a.png'),true);
+  assert.ok(changedCalls>beforeErrChanged,'probe error triggers changed() to refresh loading tooltip');
+});

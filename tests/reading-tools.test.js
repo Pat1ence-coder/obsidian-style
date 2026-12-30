@@ -1339,3 +1339,137 @@ test('round-7 annotation & ruler guards: parser state machine, fast off-screen s
   f.ruler.fractions(f.view,f.scroller,[{text:'A',level:1,line:0},{text:'B',level:2,line:20}]);
   assert.equal(f.entry.knownStarts.has(1),false,'scrollHeight change clears stale knownStarts');
 });
+
+test('round-8 annotation & ruler guards: currency $, escaped comments/highlights, code-protected comments, nested quotes/fences, embed-safe reading nav, brace guard, newline selection & CRLF duplicate jump',async()=>{
+  // JS-1: currency pairs ($5)...($10) and trailing stray %% after $5 %% foo$bar %% never hide annotations.
+  const c1=[
+    'Price ($5) for ==Pro tier=={key} vs ($10)',
+    '单价$5的==核心方案=={核对}总价$10',
+    'Price $5 %% foo$bar %% ==real1d=={note1d}',
+    '正常公式 $x+y$ 后面 ==公式后=={注}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(c1).map(x=>[x.target,x.note]),[
+    ['Pro tier','key'],
+    ['核心方案','核对'],
+    ['real1d','note1d'],
+    ['公式后','注'],
+  ]);
+
+  // JS-2: escaped \%% and \<!-- stay literal instead of commenting out the rest of the file.
+  const c2=[
+    'Use \\%% to start a comment. ==after_pct=={n2a}',
+    'Use \\<!-- to comment. ==after_html=={n2b}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(c2).map(x=>x.target),['after_pct','after_html']);
+
+  // JS-6: escaped \==target=={note} is ignored while \\==real=={ok} still matches.
+  const c6='示例 \\==escaped=={n6} 与 \\\\==real=={ok}';
+  assert.deepEqual(A.collectNoteAnnotations(c6).map(x=>x.target),['real']);
+
+  // JS-7: plainTarget & cleanHeading protect inline code spans before stripping %%...%% comments.
+  const {cleanHeading}=loadModule('scroll-ruler.js',{obsidian:{Component:class{},MarkdownView:class{}}});
+  assert.equal(A.plainTarget('`%%comment%%`'),'%%comment%%');
+  assert.equal(cleanHeading('## 使用 `%%comment%%` 注释'),'使用 %%comment%% 注释');
+  assert.equal(cleanHeading('## 标题 `%%keep%%` %%drop%%'),'标题 %%keep%%');
+
+  // JS-11: nested tab-blockquote (>\t>) keeps collectNoteAnnotations & collectDocRangeAnnotations identical.
+  const c11='>\t> ==nested=={ok}';
+  const full11=A.collectNoteAnnotations(c11);
+  const cmDoc11={
+    lines:1,
+    line:()=>({number:1,from:0,text:c11}),
+    lineAt:()=>({number:1,from:0,text:c11}),
+  };
+  const range11=A.collectDocRangeAnnotations(cmDoc11,[{from:0,to:c11.length}]);
+  assert.equal(full11.length,1);
+  assert.equal(range11.length,1);
+  assert.equal(full11[0].target,'nested');
+
+  // JS-12: list-item blockquote fences (- > ```js) and math blocks (- > $$) suppress annotations inside.
+  const c12=[
+    '- > ```js',
+    '  > ==inside_fence=={fake}',
+    '  > ```',
+    '- > $$',
+    '  > ==inside_math=={fake2}',
+    '  > $$',
+    '==outside=={real}',
+  ].join('\n');
+  assert.deepEqual(A.collectNoteAnnotations(c12).map(x=>x.target),['outside']);
+
+  // JS-4, JS-5, JS-14, JS-15 in Annotations runtime.
+  const notices=[];
+  const annMod=loadModule('annotations.js',{
+    obsidian:{...obsidianStub,Notice:class{constructor(m){notices.push(m);}}},
+    '@codemirror/view':{},'@codemirror/language':{},
+  });
+  const ann=new annMod.Annotations({app:{workspace:{on(){},getLeavesOfType:()=>[],setActiveLeaf(){},revealLeaf(){}},vault:{}},data:{settings:{}}});
+
+  // JS-5: consumeReadingAnnotation rejects '{' inside first text node before inline nodes.
+  const mkT=t=>({nodeType:3,textContent:t,remove(){}});
+  const gMark={nodeType:1,tagName:'MARK',textContent:'ghost'};
+  const gHead=mkT('{a { b '),gCode={nodeType:1,tagName:'CODE',textContent:'x'},gTail=mkT('}');
+  gMark.nextSibling=gHead;gHead.nextSibling=gCode;gCode.nextSibling=gTail;
+  assert.equal(ann.consumeReadingAnnotation(gMark,null),null);
+
+  // JS-4: ownReadingMarks excludes marks inside embedded notes while keeping host marks.
+  const embedHost={isEmbed:true};
+  const embedNoteEl={},hostNoteEl={};
+  const embedMark={
+    scrolled:false,closest:()=>embedHost,getClientRects:()=>[{width:10,height:10}],
+    scrollIntoView(){this.scrolled=true;},classList:{add(){},remove(){}},
+    querySelector:s=>s==='.aw-annot'?embedNoteEl:null,
+  };
+  const hostMark={
+    scrolled:false,closest:()=>null,getClientRects:()=>[{width:10,height:10}],
+    scrollIntoView(){this.scrolled=true;},classList:{add(){},remove(){}},
+    querySelector:s=>s==='.aw-annot'?hostNoteEl:null,
+  };
+  const readingRoot={
+    contains:el=>el===embedHost,
+    querySelectorAll:()=>[embedMark,hostMark],
+  };
+  const hostRaw='![[child]]\n\n宿主第2行 ==重复目标=={注}';
+  const hostItems=A.collectNoteAnnotations(hostRaw);
+  ann.noteMeta.set(embedNoteEl,{el:{},ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:2,text:'child'})},target:'重复目标',spec:{...A.DEFAULTS,note:'注'},ordinal:0,sectionIndex:0,sectionTotal:1});
+  ann.noteMeta.set(hostNoteEl,{el:{},ctx:{getSectionInfo:()=>({lineStart:2,lineEnd:2,text:hostRaw})},target:'重复目标',spec:{...A.DEFAULTS,note:'注'},ordinal:0,sectionIndex:0,sectionTotal:1});
+  const hostView={file:{path:'host.md'},getMode:()=>'preview',contentEl:{querySelector:s=>s==='.markdown-reading-view'?readingRoot:null}};
+  ann.openLeafForPath=async()=>({view:hostView});
+  await ann.jumpToAnnotation('host.md',hostItems[0]);
+  assert.equal(embedMark.scrolled,false,'embed mark is ignored');
+  assert.equal(hostMark.scrolled,true,'host mark scrolls into view');
+
+  // JS-15: CRLF duplicate target jump falls back to (lineIndex, markFrom) when docFrom differs from LF.
+  const lfDup='头行\n==重复=={注} 与 ==重复=={注}';
+  const crlfDup=lfDup.replace(/\n/g,'\r\n');
+  const lfItems=A.collectNoteAnnotations(lfDup);
+  const dupNote0={},dupNote1={};
+  const mkDupMark=(noteEl)=>({
+    scrolled:false,closest:()=>null,getClientRects:()=>[{width:10,height:10}],
+    scrollIntoView(){this.scrolled=true;},classList:{add(){},remove(){}},
+    querySelector:s=>s==='.aw-annot'?noteEl:null,
+  });
+  const m0=mkDupMark(dupNote0),m1=mkDupMark(dupNote1);
+  ann.noteMeta.set(dupNote0,{el:{},ctx:{getSectionInfo:()=>({lineStart:1,lineEnd:1,text:crlfDup})},target:'重复',spec:{...A.DEFAULTS,note:'注'},ordinal:0,sectionIndex:0,sectionTotal:2});
+  ann.noteMeta.set(dupNote1,{el:{},ctx:{getSectionInfo:()=>({lineStart:1,lineEnd:1,text:crlfDup})},target:'重复',spec:{...A.DEFAULTS,note:'注'},ordinal:1,sectionIndex:1,sectionTotal:2});
+  const dupView={file:{path:'dup.md'},getMode:()=>'preview',contentEl:{querySelector:()=>null,querySelectorAll:()=>[m0,m1]}};
+  ann.openLeafForPath=async()=>({view:dupView});
+  await ann.jumpToAnnotation('dup.md',lfItems[1]);
+  assert.equal(m0.scrolled,false);
+  assert.equal(m1.scrolled,true,'second duplicate matches via (lineIndex, markFrom) across CRLF/LF');
+
+  // JS-14: add() & quickAdd() reject selections containing leading or trailing newlines.
+  let modalOpened=false;
+  ann.openModal=()=>{modalOpened=true;};
+  ann.openQuickModal=()=>{modalOpened=true;};
+  const nlEd={
+    getSelection:()=>'\n| cell |',
+    getCursor:k=>k==='from'?{line:0,ch:0}:{line:1,ch:8},
+    getLine:()=>'| cell |',
+    getValue:()=>'\n| cell |',
+  };
+  ann.add(nlEd);
+  ann.quickAdd(nlEd);
+  assert.equal(modalOpened,false);
+  assert.match(notices.at(-1),/单行/);
+});

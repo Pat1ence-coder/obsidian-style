@@ -372,8 +372,10 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/\.cm-s-obsidian span\.cm-inline-code:not\(\.cm-hmd-indented-code\) \{font-family:var\(--ds-font-mono\);font-size:\.875em;\}/);
   assert.match(snippet,/\.cm-line:not\(\.HyperMD-codeblock\) \.cm-inline-code\.cm-formatting:not\(\.cm-hmd-indented-code\)/);
   assert.match(snippet,/\.cm-s-obsidian \.HyperMD-table-row span\.cm-inline-code \{font-size:inherit;\}/);
-  // 5. Stacked tab headers match Obsidian 1.15.1 specificity with vertical-lr physical border-right; Settings modal divider beats core; RTL logical properties.
-  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header \{background: var\(--ds-shell\);box-shadow: none;border-right: 1px solid var\(--ds-border\);\}/);
+  // 5. Stacked tabs use single 1px physical border-left on leaves & non-first headers (Obsidian lays out stacked siblings physically L->R in both LTR and RTL); Settings modal divider beats core; RTL logical properties.
+  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-leaf \{background: var\(--ds-bg\);border-left: 1px solid var\(--ds-border\);border-right: 0;\}/);
+  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header \{background: var\(--ds-shell\);box-shadow: none;border-left: 1px solid var\(--ds-border\);border-right: 0;\}/);
+  assert.match(snippet,/\.workspace-tabs\.mod-stacked \.workspace-tab-container \.workspace-tab-header:first-child \{border-left: 0;\}/);
   assert.match(snippet,/\.modal\.mod-settings \.vertical-tab-header,\s*\.vertical-tab-header \{background: var\(--ds-shell\);border-inline-end: 1px solid var\(--ds-border\);\}/);
   assert.match(snippet,/body\.mod-rtl:is\(\.theme-light,\.theme-dark\) \{--nav-item-padding: 6px 22px 6px 12px;\}/);
   assert.match(snippet,/\.search-input-container \{--input-height: 34px;\}/);
@@ -433,7 +435,7 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings :is\(select\.dropdown,\.combobox-button\):focus-visible \{box-shadow: 0 0 0 2px var\(--ds-accent\);\}/);
   assert.match(snippet,/--link-unresolved-decoration-style: dashed;/);
   assert.match(snippet,/\.metadata-property-value \.clickable-icon:not\([^)]*\):hover \{background-color: transparent;\}/);
-  assert.match(snippet,/button:where\(:not\(\.mod-cta,\.mod-warning,\.clickable-icon\)\):focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid var\(--ds-accent\);/);
+  assert.match(snippet,/button:where\(:not\(\.mod-cta,\.mod-warning,\.mod-destructive,\.clickable-icon\)\):focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid var\(--ds-accent\);/);
   assert.match(snippet,/\.markdown-source-view\.mod-cm6 \.hr\.cm-line hr \{height:1px;border:0;background:linear-gradient/);
   assert.match(snippet,/\.graph-controls:not\(\.is-close\) \{\s*background: color-mix\(in srgb, var\(--ds-paper\) 84%, transparent\) !important;/);
   assert.match(plugin,/body\.theme-dark \.aw-lib-badges > \.aw-lib-kind-gif \{color: var\(--ds-on-accent, #18191c\);/);
@@ -470,18 +472,18 @@ test('round-7 CSS guards: WCAG AA light tones, button focus/CTA loading, dark to
   assert.match(snippet,/--checklist-done-color: var\(--ds-muted\);/);
 
   // CSS-1, CSS-2, CSS-3, CSS-5, CSS-6, CSS-7, CSS-8, CSS-10, CSS-11, CSS-12, CSS-13, CSS-14, CSS-15, CSS-16.
-  assert.match(snippet,/code:last-child:not\(\.aw-diagram-inline-code\)/);
+  assert.match(snippet,/code:is\(:last-child,:has\(\+ :is\(ul,ol\)\)\):not\(\.aw-diagram-inline-code\)/);
   assert.match(snippet,/white-space: normal;overflow-wrap: anywhere;text-align: end;/);
   assert.match(snippet,/:is\(\.markdown-rendered,\.markdown-source-view\) \.pdf-embed \{position:relative;z-index:1;isolation:isolate;\}/);
   assert.match(snippet,/\.workspace \.workspace-split\.mod-sidedock \.workspace-tab-header:not\(\.is-active\):hover \{background: var\(--ds-surface-hover\);box-shadow: none;\}/);
-  assert.match(snippet,/button\.mod-cta \{[\s\S]*?--text-color: var\(--ds-on-accent\);/);
+  assert.match(snippet,/button\.mod-cta:not\(\.mod-destructive\) \{[\s\S]*?--text-color: var\(--ds-on-accent\);/);
   assert.match(snippet,/button\.mod-cta\.mod-loading \{color: transparent;\}/);
-  assert.match(snippet,/button\.mod-warning:focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid/);
+  assert.match(snippet,/button:is\(\.mod-warning,\.mod-destructive\):focus-visible \{box-shadow: var\(--input-shadow\);outline: 2px solid/);
   assert.match(snippet,/body\.theme-dark \.checkbox-container\.is-enabled \{--toggle-thumb-color: var\(--ds-on-accent\);\}/);
   assert.match(snippet,/body\.theme-dark \.attachments-gallery \.download-attachment-item \{--checkbox-marker-color: var\(--ds-on-accent\);\}/);
   assert.match(snippet,/\.sync-history-list-item-header\.is-active/);
   assert.match(snippet,/body\.is-mobile \.menu \{border: 0;\}/);
-  assert.match(snippet,/body\.is-mobile \.modal\.mod-settings \{--settings-background: var\(--ds-shell\);--setting-items-background: var\(--ds-paper\);\}/);
+  assert.match(snippet,/body\.is-mobile \.modal:is\(\.mod-settings,\.mod-community-modal\) \{--settings-background: var\(--ds-shell\);--setting-items-background: var\(--ds-paper\);\}/);
   assert.match(snippet,/--aw-figure-align:left; --aw-figure-justify:left;/);
   assert.match(snippet,/--aw-figure-align:right; --aw-figure-justify:right;/);
   const print=snippet.slice(snippet.lastIndexOf('Source: src/styles/print.css'));
@@ -489,8 +491,64 @@ test('round-7 CSS guards: WCAG AA light tones, button focus/CTA loading, dark to
   assert.match(print,/\.markdown-rendered \.callout\[data-callout="figure"\]:is\(\[data-callout-metadata\^="grid-"\],\[data-callout-metadata\^="mosaic-"\]\) img:not\(\[width\]\) \{width:auto;margin-inline:auto;\}/);
   assert.match(plugin,/\.aw-lib-modal \.aw-lib-nav\.is-prev \{inset-inline-start: 12px;\}/);
   assert.match(plugin,/\.aw-lib-modal \.aw-lib-nav\.is-next \{inset-inline-end: 12px;\}/);
-  assert.match(plugin,/body\.mod-rtl button\.aw-figure-option\.aw-flip svg \{transform:none;\}/);
+  assert.match(plugin,/body\.mod-rtl button\.aw-figure-option\.aw-flip svg\.svg-icon \{transform:scaleX\(-1\);\}/);
   assert.match(plugin,/\.aw-annot\.aw-annot-in-margin \.aw-annot-pin \.aw-annot-text \{[\s\S]*?text-align: left;/);
   assert.match(plugin,/@media \(forced-colors: active\) \{\s*\.aw-caret \{display: none !important;/);
   assert.match(plugin,/\.aw-view :is\(button\.aw-cell,\.aw-legend i\)\.aw-level-4 \{border:1px solid Highlight;background:Highlight;\}/);
+});
+
+test('round-8 CSS guards: modal tokens & phone bottom sheets, RTL figure toolbar, translucent focus/search, dark WCAG AA tones, lightbox counter, code-tag, nested diagram tags, mosaic multi-paragraph spans, forced-colors stars and print rainbow',()=>{
+  const root=path.resolve(__dirname,'..');
+  const snippet=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8');
+  const plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
+  const tokens=fs.readFileSync(path.join(root,'src/styles/tokens.css'),'utf8');
+
+  const lin=c=>{const s=c/255;return s<=0.03928?s/12.92:((s+0.055)/1.055)**2.4;};
+  const lum=([r,g,b])=>0.2126*lin(r)+0.7152*lin(g)+0.722*0+0.0722*lin(b);
+  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05);};
+  const blend=(fg,bg,a)=>fg.map((v,i)=>v*a+bg[i]*(1-a));
+
+  // CSS-7 & CSS-18: Dark accent on --ds-accent-soft (over both paper & surface), dark badges (tone-1..5) >= 4.5:1,
+  // and Light --ds-faint >= 3.0:1 (WCAG 1.4.11) on both cool and warm backgrounds.
+  const darkBlock=tokens.slice(tokens.indexOf('body.theme-dark {'));
+  const readRgb=(blk,name)=>{const m=new RegExp(`${name}:\\s*(\\d+),(\\d+),(\\d+);`).exec(blk);assert.ok(m,name);return [Number(m[1]),Number(m[2]),Number(m[3])];};
+  const darkAccent=readRgb(darkBlock,'--ds-tone-accent');
+  assert.ok(cr(darkAccent,blend(darkAccent,[33,35,40],0.18))>=4.5,'dark accent on accent-soft/paper >= 4.5:1');
+  assert.ok(cr(darkAccent,blend(darkAccent,[38,41,48],0.18))>=4.5,'dark accent on accent-soft/surface >= 4.5:1');
+  assert.ok(cr(darkAccent,[20,22,27])>=4.5,'dark --ds-on-accent on --ds-accent >= 4.5:1');
+  for(const role of ['1','2','3','4','5']){
+    const rgb=readRgb(darkBlock,`--ds-tone-${role}`);
+    assert.ok(cr(rgb,blend(rgb,[33,35,40],0.11))>=4.5,`dark badge tone-${role} >= 4.5:1`);
+  }
+  const lightBlock=tokens.slice(tokens.indexOf('body {'),tokens.indexOf('\n}',tokens.indexOf('body {')));
+  const faintHex=/--ds-faint:\s*#([0-9a-f]{6});/i.exec(lightBlock);
+  assert.ok(faintHex);
+  const faintRgb=[0,2,4].map(i=>parseInt(faintHex[1].slice(i,i+2),16));
+  assert.ok(cr(faintRgb,[245,246,248])>=3.0,'light --ds-faint >= 3.0:1 on cool');
+  assert.ok(cr(faintRgb,[247,243,235])>=3.0,'light --ds-faint >= 3.0:1 on warm');
+
+  // CSS-1, CSS-2, CSS-12, CSS-16, CSS-17 in shell.css & window-glass.css.
+  assert.match(snippet,/\.modal:not\(\.mod-settings\) \{\s*border: var\(--modal-border-width, 1px\) solid var\(--ds-glass-edge\);/);
+  assert.match(snippet,/\.modal \{border-radius: var\(--modal-radius, var\(--ds-radius-card\)\);\}/);
+  assert.match(snippet,/body\.is-mobile \.modal\.mod-community-modal \{background: var\(--settings-background\);\}/);
+  assert.match(snippet,/body\.is-phone \.modal\.mod-settings \.vertical-tab-header \{border-inline-end: 0;\}/);
+  assert.doesNotMatch(snippet,/,\s*\.workspace-tab-header\.is-active \{background: var\(--ds-surface-hover\);box-shadow: inset 0 0 0 1px var\(--ds-border\);\}/);
+
+  // CSS-4 & CSS-5 in window-glass.css.
+  assert.match(snippet,/\.mod-active \.document-search-container \{\s*background: var\(--ds-bg\) !important;/);
+  assert.match(snippet,/button:not\(\.mod-cta,\.mod-warning,\.is-active,\[aria-pressed="true"\],\[aria-disabled="true"\],:disabled,:focus-visible\)/);
+  assert.match(snippet,/\.modal\.mod-settings \{\s*background: var\(--settings-background\) !important;/);
+
+  // CSS-3, CSS-6, CSS-8, CSS-9, CSS-10, CSS-11a, CSS-13, CSS-14, CSS-15.
+  assert.match(plugin,/\.aw-figure-bar \{[^}]*direction:ltr;/);
+  assert.match(plugin,/body\.mod-rtl button\.aw-figure-option svg\.svg-icon \{transform:none;\}/);
+  assert.match(plugin,/\.aw-view \.aw-kpi-glow \{[^}]*inset-inline-end: -60px;/);
+  assert.match(plugin,/\.aw-lib-stage-counter \{[^}]*background: rgba\(16,24,40,\.72\);/);
+  assert.match(snippet,/body\.theme-dark button\.mod-destructive\.mod-cta \{\s*--text-color: var\(--ds-on-accent\);\s*color: var\(--ds-on-accent\);/);
+  assert.match(snippet,/@media \(hover: hover\) \{\s*button\.mod-cta:not\(\.mod-destructive\):hover \{background: var\(--ds-accent-hover\);\}/);
+  assert.match(snippet,/--code-tag: rgb\(var\(--ds-tone-5\)\);/);
+  assert.match(snippet,/:nth-last-of-type\(2\):has\(\+ p > :is\(\.image-embed,img\) ~ :is\(\.image-embed,img\) ~ :is\(\.image-embed,img\)\)/);
+  assert.match(plugin,/\.aw-lib \.aw-lib-star:not\(\.is-on\) \{color: GrayText;/);
+  assert.match(plugin,/\.aw-lib-modal button\.aw-lib-inspect-star\.is-on \{color: HighlightText;border: 1px solid Highlight;background: Highlight;/);
+  assert.match(plugin,/@media print \{[\s\S]*?\.aw-annot-c-rainbow \.aw-annot-text,[\s\S]*?background-clip: border-box;/);
 });

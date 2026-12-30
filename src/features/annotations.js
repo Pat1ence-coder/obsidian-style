@@ -628,7 +628,7 @@ class Annotations extends Component{
     if(!headText.startsWith('{'))return null;
     const direct=parseAnnotation(headText);
     if(direct){first.textContent=direct.rest;return {found:direct,nodes:null};}
-    if(headText.includes('}')||headText.includes('\n'))return null;
+    if(headText.slice(1).includes('{')||headText.includes('}')||headText.includes('\n'))return null;
     const BLOCK=/^(?:BR|MARK|DIV|P|UL|OL|LI|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/;
     const pieces=[{node:first,text:headText,isText:true}];
     let total=headText.length,closeNode=null,closeIdx=-1;
@@ -781,6 +781,14 @@ class Annotations extends Component{
     if(typeof win?.requestAnimationFrame==='function')this.scrollFrames.set(doc,win.requestAnimationFrame(run));
     else run();
   }
+  ownReadingMarks(root,selector='.aw-annot-target'){
+    if(!root)return [];
+    return [...(root.querySelectorAll?.(selector)||[])].filter(m=>{
+      if(typeof m.closest!=='function')return true;
+      const host=m.closest('.markdown-embed,.inline-embed,.hover-popover');
+      return !host||(typeof root.contains==='function'&&!root.contains(host));
+    });
+  }
   async syncViewportActive(view,knownItems){
     const centers=this.centerViews();
     if(!centers.length||!view?.file)return;
@@ -796,7 +804,7 @@ class Annotations extends Component{
     }else{
       const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
       if(preview){
-        const marks=[...(preview.querySelectorAll?.('.aw-annot-target')||[])];
+        const marks=this.ownReadingMarks(preview);
         const vr=preview.getBoundingClientRect();
         const idx=findClosestVisibleIndex(marks.map(m=>m.getBoundingClientRect()),vr.top,vr.bottom>vr.top?vr.bottom:vr.top+preview.clientHeight);
         if(idx>=0)active=this.matchReadingItem(marks[idx],items,marks.length===items.length?idx:-1);
@@ -857,7 +865,8 @@ class Annotations extends Component{
       view.editor.scrollIntoView?.({from:pos,to:end},true);
       view.editor.focus?.();
     }else{
-      const marks=[...(view.contentEl?.querySelectorAll?.('.markdown-reading-view .aw-annot-target')||[])];
+      const readingRoot=view.contentEl?.querySelector?.('.markdown-reading-view')||view.contentEl;
+      const marks=this.ownReadingMarks(readingRoot,readingRoot===view.contentEl?'.markdown-reading-view .aw-annot-target':'.aw-annot-target');
       const secMarks=[];
       const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
@@ -871,7 +880,7 @@ class Annotations extends Component{
         const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
         const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
         const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&matchesSpec(a,item)):[];
-        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
+        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom||(a.lineIndex===item.lineIndex&&a.markFrom===item.markFrom));
         if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
       }else if(!hit&&secMarks.length){
         const info=secMarks[0].info;
@@ -917,7 +926,7 @@ class Annotations extends Component{
       if(tracked&&tracked.filePath===file.path){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
       else{
         const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
-        const marks=preview?[...(preview.querySelectorAll?.('.aw-annot-target')||[])]:[];
+        const marks=this.ownReadingMarks(preview);
         const vr=preview?.getBoundingClientRect?.();
         const idx=vr?findClosestVisibleIndex(marks.map(m=>m.getBoundingClientRect()),vr.top,vr.bottom>vr.top?vr.bottom:vr.top+preview.clientHeight):-1;
         const curItem=idx>=0?this.matchReadingItem(marks[idx],items,marks.length===items.length?idx:-1):null;
@@ -1123,12 +1132,12 @@ class Annotations extends Component{
   }
   add(editor){
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
-    if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
+    const from=editor.getCursor?.('from'),to=editor.getCursor?.('to');
+    if(/[\r\n]/.test(selected)||(from&&to&&from.line!==to.line)){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     const snap=typeof editor.getValue==='function'?editor.getValue():null;
-    const from=editor.getCursor?.('from'),to=editor.getCursor?.('to');
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新选中文字后再试。');
       this.rememberStyle(spec);
@@ -1165,11 +1174,11 @@ class Annotations extends Component{
       return;
     }
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
+    const from=editor.getCursor('from'),to=editor.getCursor('to');
     if(!selected.trim()){new Notice('请先选中一段文字，或把光标放在已有标注上。');return;}
-    if(/[\r\n]/.test(selected.trim())){new Notice('快速标注仅支持单行选中文字。');return;}
+    if(/[\r\n]/.test(selected)||(from&&to&&from.line!==to.line)){new Notice('快速标注仅支持单行选中文字。');return;}
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
-    const from=editor.getCursor('from'),to=editor.getCursor('to');
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;
       this.rememberStyle(spec);

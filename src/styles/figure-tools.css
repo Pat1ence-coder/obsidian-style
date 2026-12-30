@@ -7,7 +7,7 @@
 /* Sit cleanly inside the figure's top edge (centred by default, aligned with single-image left/right)
    so it never invades headings above, gets clipped by CM6, or overlaps the bottom-corner grips. */
 .aw-figure-bar {
-  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
+  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;direction:ltr;align-items:center;gap:2px;padding:3px;
   border-radius:10px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
   background:var(--ds-glass-strong,var(--background-primary));
   box-shadow:inset 0 1px 0 var(--ds-glass-rim,transparent),0 6px 18px -6px rgba(0,0,0,.25);
@@ -29,7 +29,9 @@ button.aw-figure-option[aria-pressed="true"] {background:var(--ds-accent-soft,va
 button.aw-figure-option:focus-visible {box-shadow:none;outline:2px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-bar-rule {width:1px;height:16px;margin:0 3px;background:var(--ds-glass-line,var(--background-modifier-border));}
 button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
-body.mod-rtl button.aw-figure-option.aw-flip svg {transform:none;}
+/* Physical alignment / mosaic icons keep their physical left/right orientation even in RTL. */
+body.mod-rtl button.aw-figure-option svg.svg-icon {transform:none;}
+body.mod-rtl button.aw-figure-option.aw-flip svg.svg-icon {transform:scaleX(-1);}
 .aw-figure-editable .image-embed {position:relative;}
 /* Every image: a round handle inside its bottom-right corner (inside, so no container can
    clip it), with the live width beside it. */

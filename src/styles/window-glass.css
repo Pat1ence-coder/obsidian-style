@@ -126,7 +126,7 @@
     background: transparent !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .mod-active .document-search-container {
-    background: transparent !important;
+    background: var(--ds-bg) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .status-bar {
     background: var(--ds-paper) !important;
@@ -162,13 +162,13 @@
   body.is-translucent:not(.is-popout-window) .workspace-ribbon {transition: none !important;}
 
   /* Controls on glass: translucent lens active tab and quiet rest buttons. */
-  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-tab-header.is-active {
+  body.is-translucent:not(.is-mobile):not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .workspace-tab-header.is-active {
     background: var(--aw-trans-control) !important;
     box-shadow: inset 0 1px 0 var(--aw-trans-rim), inset 0 0 0 1px var(--aw-trans-edge) !important;
   }
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.view-header,.nav-header,.workspace-tab-header-container,.workspace-sidedock-vault-profile)
-    button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled) {
+    button:not(.mod-cta,.mod-warning,.is-active,[aria-pressed="true"],[aria-disabled="true"],:disabled,:focus-visible) {
     background: transparent !important;
     box-shadow: none !important;
   }
@@ -180,9 +180,16 @@
 
   /* Floats on glass: opaque surface with top rim, zero backdrop-filter. */
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
-    :is(.menu,.suggestion-container,.popover,.hover-popover,.prompt,.notice,.select-dropdown,.modal) {
+    :is(.menu,.suggestion-container,.popover,.hover-popover,.prompt,.notice,.select-dropdown,.modal:not(.mod-settings)) {
     background: var(--ds-paper) !important;
     border: 1px solid var(--aw-trans-edge) !important;
+    box-shadow: inset 0 1px 0 var(--aw-trans-rim), var(--ds-elev-3) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .modal.mod-settings {
+    background: var(--settings-background) !important;
+    border: var(--modal-border-width, 1px) solid var(--aw-trans-edge) !important;
     box-shadow: inset 0 1px 0 var(--aw-trans-rim), var(--ds-elev-3) !important;
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;

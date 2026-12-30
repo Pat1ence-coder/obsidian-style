@@ -55,18 +55,18 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
   position: absolute;
   z-index: -1;
   top: -70px;
-  right: -60px;
+  inset-inline-end: -60px;
   width: 230px;
   height: 200px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(var(--aw-hue),.95), rgba(var(--aw-hue),.55) 45%, rgba(var(--aw-hue),0) 100%);
-  /* Theme tones are muted for text; the glow is pushed back to a vivid colour. */
-  filter: blur(18px) saturate(1.9);
-  opacity: .95;
+  background: radial-gradient(closest-side, rgba(var(--aw-hue),.44), rgba(var(--aw-hue),.2) 48%, rgba(var(--aw-hue),0) 100%);
+  /* Keep corner glow softly tinted so KPI headings stay well above WCAG AA contrast. */
+  filter: blur(22px) saturate(1.45);
+  opacity: .82;
   pointer-events: none;
 }
 /* A second, smaller light offsets the blob, as on a lit surface. */
-.aw-view .aw-kpi-glow::after {content: "";position: absolute;left: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
+.aw-view .aw-kpi-glow::after {content: "";position: absolute;inset-inline-start: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
 /* The title never truncates: on a narrow card the badge wraps to its own line instead. */
 .aw-view .aw-kpi-head {display: flex;flex-wrap: wrap;align-items: center;gap: 8px 10px;}
 .aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px var(--ds-border), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
@@ -128,7 +128,7 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-bar-label {font-size: 12px;color: var(--ds-muted);}
 .aw-view .is-current .aw-bar-label {color: var(--ds-heading);font-weight: 600;}
 
-body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow {opacity: .55;}
+body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow {opacity: .72;}
 body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow::after {background: none;}
 body.theme-dark:not(.theme-light) .aw-view :is(.aw-kpi-icon,.aw-kpi .aw-badge) {background: rgba(255,255,255,.08);}
 body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var(--ds-bg);}

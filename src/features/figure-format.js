@@ -71,6 +71,9 @@ function imagesIn(text) {
   while(i<s.length){
     const at=s.indexOf('![',i);
     if(at<0)break;
+    let slashes=0;
+    for(let k=at-1;k>=0&&s[k]==='\\';k--)slashes++;
+    if(slashes%2===1){i=at+2;continue;}
     if(s[at+2]==='['){
       const end=s.indexOf(']]',at+3);
       if(end>at+3&&!/[\r\n]/.test(s.slice(at+3,end))){

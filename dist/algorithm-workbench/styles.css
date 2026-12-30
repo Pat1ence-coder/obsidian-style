@@ -57,7 +57,7 @@
   --ds-text: #22252a;
   --ds-heading: #16181d;
   --ds-muted: #555b66;
-  --ds-faint: #8b919d;
+  --ds-faint: #7c828e;
   --ds-on-accent: #ffffff;
   --ds-warm: rgb(var(--ds-tone-amber));
   /* Translucent hairlines read softly over paper and native window glass alike. */
@@ -94,12 +94,12 @@
   --ds-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .025 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 :where(body.theme-dark) {
-  --ds-tone-accent: 132,146,228;
+  --ds-tone-accent: 156,168,240;
   --ds-tone-1: 62,168,190;
-  --ds-tone-2: 76,166,118;
+  --ds-tone-2: 88,180,130;
   --ds-tone-3: 164,140,226;
   --ds-tone-4: 222,138,74;
-  --ds-tone-5: 222,108,106;
+  --ds-tone-5: 234,122,120;
   --ds-tone-neutral: 150,156,168;
   --ds-tone-amber: 226,163,54;
   --ds-ink-rgb: 0,0,0;
@@ -493,18 +493,18 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
   position: absolute;
   z-index: -1;
   top: -70px;
-  right: -60px;
+  inset-inline-end: -60px;
   width: 230px;
   height: 200px;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(var(--aw-hue),.95), rgba(var(--aw-hue),.55) 45%, rgba(var(--aw-hue),0) 100%);
-  /* Theme tones are muted for text; the glow is pushed back to a vivid colour. */
-  filter: blur(18px) saturate(1.9);
-  opacity: .95;
+  background: radial-gradient(closest-side, rgba(var(--aw-hue),.44), rgba(var(--aw-hue),.2) 48%, rgba(var(--aw-hue),0) 100%);
+  /* Keep corner glow softly tinted so KPI headings stay well above WCAG AA contrast. */
+  filter: blur(22px) saturate(1.45);
+  opacity: .82;
   pointer-events: none;
 }
 /* A second, smaller light offsets the blob, as on a lit surface. */
-.aw-view .aw-kpi-glow::after {content: "";position: absolute;left: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
+.aw-view .aw-kpi-glow::after {content: "";position: absolute;inset-inline-start: -24px;bottom: 6px;width: 110px;height: 90px;border-radius: 50%;background: radial-gradient(closest-side, rgba(255,255,255,.75), rgba(255,255,255,0));}
 /* The title never truncates: on a narrow card the badge wraps to its own line instead. */
 .aw-view .aw-kpi-head {display: flex;flex-wrap: wrap;align-items: center;gap: 8px 10px;}
 .aw-view .aw-kpi-icon {display: inline-flex;align-items: center;justify-content: center;width: 32px;height: 32px;border-radius: 10px;flex-shrink: 0;color: rgb(var(--aw-hue));background: rgba(255,255,255,.9);box-shadow: 0 0 0 1px var(--ds-border), 0 4px 10px -4px rgba(var(--aw-hue),.5);}
@@ -566,7 +566,7 @@ body:is(.theme-light,.theme-dark) .aw-view .aw-panel {border-color: var(--aw-g-e
 .aw-view .aw-bar-label {font-size: 12px;color: var(--ds-muted);}
 .aw-view .is-current .aw-bar-label {color: var(--ds-heading);font-weight: 600;}
 
-body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow {opacity: .55;}
+body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow {opacity: .72;}
 body.theme-dark:not(.theme-light) .aw-view .aw-kpi-glow::after {background: none;}
 body.theme-dark:not(.theme-light) .aw-view :is(.aw-kpi-icon,.aw-kpi .aw-badge) {background: rgba(255,255,255,.08);}
 body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var(--ds-bg);}
@@ -616,7 +616,7 @@ body.theme-dark:not(.theme-light) .aw-view .is-current .aw-bar-value {color: var
 /* Sit cleanly inside the figure's top edge (centred by default, aligned with single-image left/right)
    so it never invades headings above, gets clipped by CM6, or overlaps the bottom-corner grips. */
 .aw-figure-bar {
-  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:2px;padding:3px;
+  position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:5;display:flex;direction:ltr;align-items:center;gap:2px;padding:3px;
   border-radius:10px;border:1px solid var(--ds-glass-line,var(--background-modifier-border));
   background:var(--ds-glass-strong,var(--background-primary));
   box-shadow:inset 0 1px 0 var(--ds-glass-rim,transparent),0 6px 18px -6px rgba(0,0,0,.25);
@@ -638,7 +638,9 @@ button.aw-figure-option[aria-pressed="true"] {background:var(--ds-accent-soft,va
 button.aw-figure-option:focus-visible {box-shadow:none;outline:2px solid var(--ds-accent,var(--interactive-accent));outline-offset:2px;}
 .aw-figure-bar-rule {width:1px;height:16px;margin:0 3px;background:var(--ds-glass-line,var(--background-modifier-border));}
 button.aw-figure-option.aw-flip svg {transform:scaleX(-1);}
-body.mod-rtl button.aw-figure-option.aw-flip svg {transform:none;}
+/* Physical alignment / mosaic icons keep their physical left/right orientation even in RTL. */
+body.mod-rtl button.aw-figure-option svg.svg-icon {transform:none;}
+body.mod-rtl button.aw-figure-option.aw-flip svg.svg-icon {transform:scaleX(-1);}
 .aw-figure-editable .image-embed {position:relative;}
 /* Every image: a round handle inside its bottom-right corner (inside, so no container can
    clip it), with the live width beside it. */
@@ -1518,6 +1520,8 @@ body.mod-rtl .aw-ac-actions {background: linear-gradient(270deg, transparent, va
   :is(p,li,blockquote,td,th,.callout-content):has(.aw-annot),
   .aw-annot-target {break-inside: avoid;page-break-inside: avoid;}
   .markdown-reading-view .aw-annot .aw-annot-text {filter: none !important;opacity: 1 !important;box-shadow: none !important;background-color: transparent !important;}
+  .aw-annot-c-rainbow .aw-annot-text,
+  .aw-ac-item.aw-annot-c-rainbow .aw-ac-note {background: none !important;-webkit-background-clip: border-box;background-clip: border-box;color: var(--aw-annot-color, var(--ds-text, #222)) !important;}
   .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px !important;}
   /* Margin notes revert to their native 6-direction pinned layout inside A4 margins so nothing clips off-page. */
   .aw-annot-margin-connector {display: none !important;}
@@ -1854,7 +1858,7 @@ body.theme-dark .aw-lib .aw-lib-stars:hover .aw-lib-star {color: rgb(var(--ds-to
   transform: translateX(-50%);
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(16,24,40,.54);
+  background: rgba(16,24,40,.72);
   color: #fff;
   font: 500 11px/1.4 var(--ds-font-mono, var(--font-monospace));
   pointer-events: none;
@@ -1957,4 +1961,12 @@ body.theme-dark .aw-lib-modal .aw-lib-inspect-star:not(.is-on) {color: rgba(255,
   .aw-lib .aw-lib-tag[aria-pressed="true"],
   .aw-lib .aw-lib-size[aria-pressed="true"],
   .aw-lib .aw-lib-tool[aria-pressed="true"] {border: 1px solid Highlight;outline: 1px solid Highlight;}
+  body:is(.theme-light,.theme-dark) .aw-lib .aw-lib-star:not(.is-on),
+  .aw-lib .aw-lib-star:not(.is-on) {color: GrayText;opacity: .45;}
+  body:is(.theme-light,.theme-dark) .aw-lib .aw-lib-star.is-on,
+  .aw-lib .aw-lib-star.is-on {color: Highlight;opacity: 1;}
+  body:is(.theme-light,.theme-dark) .aw-lib-modal button.aw-lib-inspect-star:not(.is-on),
+  .aw-lib-modal button.aw-lib-inspect-star:not(.is-on) {color: GrayText;border: 1px dashed ButtonBorder;background: Canvas;opacity: .6;}
+  body:is(.theme-light,.theme-dark) .aw-lib-modal button.aw-lib-inspect-star.is-on,
+  .aw-lib-modal button.aw-lib-inspect-star.is-on {color: HighlightText;border: 1px solid Highlight;background: Highlight;opacity: 1;}
 }

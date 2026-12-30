@@ -89,7 +89,12 @@ class Library extends Component{
     }
     // Notes come and go all the time; only pictures and folders change the library.
     const counts=(file,path=file.path)=>!(file instanceof TFile)||L.isImage(path.split('.').pop());
-    this.registerEvent(vault.on('create',file=>{this.failed.delete(file.path);if(counts(file))this.changed();}));
+    this.registerEvent(vault.on('create',file=>{
+      this.failed.delete(file.path);
+      deletePathMap(this.dims,file.path);
+      deletePathMap(this.palettes,file.path);
+      if(counts(file))this.changed();
+    }));
     this.registerEvent(vault.on('rename',(file,oldPath)=>{
       deletePathSet(this.failed,oldPath);
       deletePathSet(this.failed,file.path);
@@ -171,7 +176,7 @@ class Library extends Component{
     }
     const win=doc?.defaultView||window;
     while(this.active<4&&this.queue.length){
-      const path=this.queue.shift(),file=this.file(path);
+      const path=this.queue.shift(),file=this.file(path),mtime=file?.stat?.mtime;
       if(!file){this.probing.delete(path);continue;}
       this.active++;
       const img=new win.Image();
@@ -179,11 +184,15 @@ class Library extends Component{
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
         if(this.stopped)return;
+        if(this.file(path)!==file||file.stat?.mtime!==mtime){this.probe([],doc,{needColor});return;}
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
           this.setPalette(path,pal||{colors:[],palette:[]});
-        }else this.failed.add(path);
+        }else{
+          this.failed.add(path);
+          this.changed();
+        }
         this.probe([],doc,{needColor});
       };
       img.onload=done;img.onerror=done;img.src=this.app.vault.getResourcePath(file);
@@ -589,13 +598,14 @@ class LibraryView extends ItemView{
 
   // One picture card: thumbnail with its size and type, name, format and file size, stars, tags.
   card(item){
-    const doc=this.contentEl.ownerDocument,file=this.library.file(item.path);
+    const doc=this.contentEl.ownerDocument,file=this.library.file(item.path),mtime=file?.stat?.mtime;
     const card=doc.createElement('div');card.className='aw-lib-card';card.tabIndex=0;card.draggable=true;card.dataset.path=item.path;card.title=item.path;
     const thumb=card.createDiv({cls:'aw-lib-thumb'});
     const img=thumb.createEl('img',{attr:{alt:item.name,loading:'lazy',decoding:'async',draggable:'false'}});
     img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('load',()=>{
+      if(this.library.stopped||this.library.file(item.path)!==file||file?.stat?.mtime!==mtime)return;
       const prevDims=this.library.dims.get(item.path);
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       if(!this.library.palettes.has(item.path)){
@@ -608,7 +618,11 @@ class LibraryView extends ItemView{
       if(pal)this.fillSwatches(card,pal.palette);
       if(!prevDims&&now&&this.cols.length>1)this.scheduleRelayout();
     },{once:true});
-    img.addEventListener('error',()=>card.addClass('is-broken'),{once:true});
+    img.addEventListener('error',()=>{
+      if(this.library.stopped||this.library.file(item.path)!==file||file?.stat?.mtime!==mtime)return;
+      card.addClass('is-broken');
+      if(!this.library.failed.has(item.path)){this.library.failed.add(item.path);this.library.changed();}
+    },{once:true});
     const badges=thumb.createDiv({cls:'aw-lib-badges'});
     badges.createSpan({cls:'aw-lib-dims'});
     const kind=L.kindOf(item.ext);

@@ -573,3 +573,89 @@ test('round-7 figure guards: adjacent non-figure callout boundary, commented/cod
   assert.equal(tailCode.classList.has('aw-diagram-inline-code'),false);
   assert.equal(beforeUlCode.classList.has('aw-diagram-inline-code'),false);
 });
+
+test('round-8 figure guards: escaped comments, comment-safe moveImage, commented findBlocksInRange, list-fenced figures, fenced sibling callouts and escaped image embeds',()=>{
+  // JS-2: escaped \%% and \<!-- never open comments to EOF inside figure callouts.
+  const escFig=[
+    '> [!figure|grid-2] 转义注释',
+    '> Use \\%% literal ![[a.png|200]]',
+    '> Use \\<!-- literal ![[b.png|300]]',
+  ];
+  const bEsc=E.findBlock(escFig,0);
+  assert.deepEqual(bEsc.images.map(x=>[x.line,x.width]),[[1,200],[2,300]]);
+
+  // JS-3: moveImage swaps only embed substrings so multi-line comment delimiters stay intact.
+  const commentedMove=[
+    '> [!figure|grid-2] 跨行注释安全移动',
+    '> ![[a.png]] %% hide old',
+    '> ![[old.png]]',
+    '> end %% ![[b.png]]',
+  ];
+  const bMove=E.findBlock(commentedMove,0);
+  assert.deepEqual(bMove.images.map(x=>x.line),[1,3]);
+  const swapped=E.moveImage(commentedMove,bMove,0,1);
+  assert.deepEqual(swapped.slice(1),[
+    '> ![[b.png]] %% hide old',
+    '> ![[old.png]]',
+    '> end %% ![[a.png]]',
+  ]);
+  assert.deepEqual(E.findBlock(swapped,0).images.map(x=>x.line),[1,3]);
+
+  // JS-8: findBlocksInRange skips figure callouts inside %%...%% and <!--...--> comments.
+  const commentedRange=[
+    '- %%',
+    '  > [!figure|center] 注释图',
+    '  > ![[hidden.png]]',
+    '  %%',
+    '- <!--',
+    '  > [!figure|center] HTML注释图',
+    '  > ![[hidden2.png]]',
+    '  -->',
+    '- > [!figure|center] 有效图',
+    '  > ![[live.png|400]]',
+  ];
+  const rFound=E.findBlocksInRange(commentedRange,0,commentedRange.length-1);
+  assert.equal(rFound.length,1);
+  assert.equal(rFound[0].start,8);
+
+  // JS-9: scanBlockLines respects list-indented code fences inside figure callouts.
+  const listFenceFig=[
+    '> [!figure|center] 列表围栏',
+    '> - ```md',
+    '>   ![[fake.png]]',
+    '>   ```',
+    '> ![[real.png|360]]',
+  ];
+  const bListFence=E.findBlock(listFenceFig,0);
+  assert.deepEqual(bListFence.images,[{line:4,at:0,width:360}]);
+
+  // JS-12: list-blockquote fence (- > ```md) hides example figures in findBlocksInRange.
+  const listQuoteFence=[
+    '- > ```md',
+    '  > [!figure|center] 引用围栏示例',
+    '  > ![[fake.png]]',
+    '  > ```',
+    '- > [!figure|center] 真图',
+    '  > ![[real.png]]',
+  ];
+  const lqFound=E.findBlocksInRange(listQuoteFence,0,listQuoteFence.length-1);
+  assert.equal(lqFound.length,1);
+  assert.equal(lqFound[0].start,4);
+
+  // JS-13: findBlock ignores sibling callout headers inside fenced code blocks, and imagesIn skips escaped \![[...]].
+  const fencedCallout=[
+    '> [!figure|grid-2] 含示例块',
+    '> ![[top.png|200]]',
+    '> ```md',
+    '> [!note] 示例标题',
+    '> ```',
+    '> ![[bottom.png|300]]',
+  ];
+  const bFromTop=E.findBlock(fencedCallout,0);
+  const bFromBottom=E.findBlock(fencedCallout,5);
+  assert.equal(bFromTop.end,5);
+  assert.deepEqual(bFromTop.images.map(x=>[x.line,x.width]),[[1,200],[5,300]]);
+  assert.deepEqual(bFromBottom.images.map(x=>[x.line,x.width]),[[1,200],[5,300]]);
+  assert.deepEqual(E.imagesIn('\\![[a1.png]] ![[a2.png|120]] \\![alt](b1.png) ![ok](b2.png)').map(x=>x.text),['![[a2.png|120]]','![ok](b2.png)']);
+  assert.deepEqual(E.imagesIn('\\\\![[even.png]]').map(x=>x.text),['![[even.png]]']);
+});

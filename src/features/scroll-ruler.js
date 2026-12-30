@@ -14,26 +14,28 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // ruler labels match what Reading view renders, while preserving text inside inline code.
 function cleanHeading(raw){
   const codes=[];
-  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'');
-  // Preserve CommonMark inline code spans (including multi-backtick spans containing single backticks).
+  const src=String(raw||'');
+  // Preserve CommonMark inline code spans first so %%...%% inside backticks stays literal.
   let out='',i=0;
-  while(i<text.length){
-    if(text[i]!=='`'){out+=text[i++];continue;}
-    let n=0;while(i+n<text.length&&text[i+n]==='`')n++;
+  while(i<src.length){
+    let slashes=0;
+    for(let k=i-1;k>=0&&src[k]==='\\';k--)slashes++;
+    if(src[i]!=='`'||slashes%2===1){out+=src[i++];continue;}
+    let n=0;while(i+n<src.length&&src[i+n]==='`')n++;
     let j=i+n,found=-1;
-    while(j<text.length){
-      if(text[j]!=='`'){j++;continue;}
-      let m=0;while(j+m<text.length&&text[j+m]==='`')m++;
+    while(j<src.length){
+      if(src[j]!=='`'){j++;continue;}
+      let m=0;while(j+m<src.length&&src[j+m]==='`')m++;
       if(m===n){found=j;break;}
       j+=m;
     }
     if(found>=0){
-      const inner=text.slice(i+n,found);
+      const inner=src.slice(i+n,found);
       const code=inner.length>=2&&inner.startsWith(' ')&&inner.endsWith(' ')&&inner.trim()?inner.slice(1,-1):inner;
       out+=`\u0000${codes.push(code)-1}\u0000`;i=found+n;
-    }else{out+=text.slice(i,i+n);i+=n;}
+    }else{out+=src.slice(i,i+n);i+=n;}
   }
-  text=out;
+  let text=out.replace(/%%[\s\S]*?%%/g,'');
   // Annotations right after ==target==: both {标注|...} and {ann ...}.
   text=text.replace(/==((?:[^=\n]|=(?!=))+)==\{[^{}\n]{1,200}\}/g,'$1');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{

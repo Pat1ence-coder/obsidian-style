@@ -2189,6 +2189,9 @@ function imagesIn(text) {
   while(i<s.length){
     const at=s.indexOf('![',i);
     if(at<0)break;
+    let slashes=0;
+    for(let k=at-1;k>=0&&s[k]==='\\';k--)slashes++;
+    if(slashes%2===1){i=at+2;continue;}
     if(s[at+2]==='['){
       const end=s.indexOf(']]',at+3);
       if(end>at+3&&!/[\r\n]/.test(s.slice(at+3,end))){
@@ -2319,32 +2322,57 @@ function maskVerbatim(line,state){
       if(found>=0){out+=' '.repeat(found+n-i);i=found+n;continue;}
       out+=line.slice(i,i+n);i+=n;continue;
     }
-    if(line.startsWith('%%',i)){out+='  ';i+=2;state.obs=true;continue;}
-    if(line.startsWith('<!--',i)){out+='    ';i+=4;state.html=true;continue;}
+    if(line.startsWith('%%',i)&&!isEscaped(line,i)){out+='  ';i+=2;state.obs=true;continue;}
+    if(line.startsWith('<!--',i)&&!isEscaped(line,i)){out+='    ';i+=4;state.html=true;continue;}
     out+=line[i++];
   }
   return out;
 }
 
+// Strip alternating list markers (- / 1.) and blockquote markers (>) so nested fenced code
+// blocks such as "> - ```md" or "- > ```md" open at the right quote depth.
+function stripListAndQuotes(body,quotes){
+  let s=body,q=quotes;
+  while(true){
+    const list=/^\s*(?:[-*+]|\d+[.)])\s+/.exec(s);
+    if(list){s=s.slice(list[0].length);continue;}
+    const bq=/^\s*>\s?/.exec(s);
+    if(bq){q++;s=s.slice(bq[0].length);continue;}
+    break;
+  }
+  return {body:s,quotes:q};
+}
+function matchFenceOpen(body,quotes){
+  const stripped=stripListAndQuotes(body,quotes);
+  const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(stripped.body);
+  if(open&&!(open[1][0]==='`'&&open[2].includes('`')))return {char:open[1][0],len:open[1].length,quotes:stripped.quotes};
+  return null;
+}
+
 // Compute equal-length masked lines for lines[start+1..end], skipping comments, inline code
-// and fenced code blocks so findBlock, setWidth and moveImage share one live-image view.
+// and fenced code blocks (including list-indented fences) so findBlock, setWidth and moveImage
+// share one live-image view.
 function scanBlockLines(lines, start, end){
   const masked=new Map(),commentState={obs:false,html:false};
   let fence=null;
   const from=Number.isInteger(start)?start+1:0;
   const to=Number.isInteger(end)?Math.min(end,lines.length-1):lines.length-1;
   for(let i=from;i<=to;i++){
-    const raw=String(lines[i]||'');
-    const body=raw.replace(/^\s*>\s?/,'');
+    const raw=String(lines[i]||''),clean=raw.replace(/\r$/,'');
+    const quotePrefix=/^(?:\s*>)*/.exec(clean)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
+    const body=clean.slice(quotePrefix.length);
     if(fence){
-      if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body))fence=null;
-      masked.set(i,' '.repeat(raw.length));
-      continue;
+      if(quoteDepth<fence.quotes)fence=null;
+      else{
+        if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body))fence=null;
+        masked.set(i,' '.repeat(raw.length));
+        continue;
+      }
     }
     if(!commentState.obs&&!commentState.html){
-      const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
-      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){
-        fence={char:open[1][0],len:open[1].length};
+      const opened=matchFenceOpen(body,quoteDepth);
+      if(opened){
+        fence=opened;
         masked.set(i,' '.repeat(raw.length));
         continue;
       }
@@ -2354,15 +2382,45 @@ function scanBlockLines(lines, start, end){
   return masked;
 }
 
+// Find the last quoted line belonging to the callout that starts at `start`, ignoring sibling
+// callout markers that appear inside fenced code blocks.
+function calloutEnd(lines,start){
+  let end=start,fence=null;
+  while(end+1<lines.length&&QUOTED.test(lines[end+1])){
+    const clean=String(lines[end+1]||'').replace(/\r$/,'');
+    const quotePrefix=/^(?:\s*>)*/.exec(clean)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
+    const body=clean.slice(quotePrefix.length);
+    if(fence){
+      if(quoteDepth<fence.quotes)fence=null;
+      else{
+        if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body))fence=null;
+        end++;continue;
+      }
+    }
+    if(ANY_CALLOUT.test(clean))break;
+    const opened=matchFenceOpen(body,quoteDepth);
+    if(opened)fence=opened;
+    end++;
+  }
+  return end;
+}
+
 // Walk up to the callout header and down to its last quoted line.
 function findBlock(lines, line) {
   if(line<0||line>=lines.length||(!QUOTED.test(lines[line])&&!HEADER.test(lines[line])))return null;
-  let start=line;
-  while(start>0&&!ANY_CALLOUT.test(lines[start])&&(QUOTED.test(lines[start-1])||ANY_CALLOUT.test(lines[start-1])))start--;
+  let top=line;
+  while(top>0&&(QUOTED.test(lines[top-1])||ANY_CALLOUT.test(lines[top-1])))top--;
+  let start=-1,end=-1;
+  for(let cur=top;cur<=line;){
+    if(ANY_CALLOUT.test(lines[cur])){
+      const curEnd=calloutEnd(lines,cur);
+      if(line<=curEnd){start=cur;end=curEnd;break;}
+      cur=curEnd+1;
+    }else cur++;
+  }
+  if(start<0)return null;
   const header=HEADER.exec(lines[start]);
   if(!header||header[2].toLowerCase()!=='figure')return null;
-  let end=start;
-  while(end+1<lines.length&&QUOTED.test(lines[end+1])&&!ANY_CALLOUT.test(lines[end+1]))end++;
   // Every live image, in render order, skipping inline code, comments and fenced code blocks.
   const images=[],masked=scanBlockLines(lines,start,end);
   for(let i=start+1;i<=end;i++)imagesIn(masked.get(i)).forEach((found,at)=>images.push({line:i,at,width:found.width}));
@@ -2371,6 +2429,7 @@ function findBlock(lines, line) {
 function findBlocksInRange(lines, startLine, endLine) {
   const from=Math.max(0,startLine|0),to=Math.min(lines.length-1,endLine|0),blocks=[];
   let fence=null;
+  const commentState={obs:false,html:false};
   for(let i=from;i<=to;i++){
     const clean=String(lines[i]||'').replace(/\r$/,'');
     const quotePrefix=/^(?:\s*>)*/.exec(clean)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
@@ -2380,10 +2439,14 @@ function findBlocksInRange(lines, startLine, endLine) {
       else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
       else continue;
     }
-    const fenceBody=body.replace(/^(?:\s*(?:[-*+]|\d+[.)])\s+)+/,'');
-    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(fenceBody);
-    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
-    const header=HEADER.exec(lines[i]);
+    const wasInComment=commentState.obs||commentState.html;
+    if(!wasInComment){
+      const opened=matchFenceOpen(body,quoteDepth);
+      if(opened){fence=opened;continue;}
+    }
+    const masked=maskVerbatim(clean,commentState);
+    if(wasInComment)continue;
+    const header=HEADER.exec(masked);
     if(!header||header[2].toLowerCase()!=='figure')continue;
     const block=findBlock(lines,i);
     if(block){blocks.push(block);i=block.end;}
@@ -2414,27 +2477,26 @@ function setMeta(lines, block, meta) {
   next[block.start]=`${block.prefix}[!figure|${meta}]${block.fold}${block.caption}`;
   return next;
 }
-// Reorder images; captions, blank quoted lines and other content stay put. With one image per
-// line the image lines move; when images share a line, the embeds trade places instead.
+// Reorder images by swapping only the image embed substrings so captions, blank quoted lines,
+// prefixes, and surrounding single- or multi-line comments always stay intact in place.
 function moveImage(lines, block, from, to) {
   const images=block.images;
   const valid=i=>Number.isInteger(i)&&i>=0&&i<images.length;
   if(!valid(from)||!valid(to))throw Error('找不到要移动的图片。');
-  const shared=new Set(images.map(image=>image.line)).size<images.length;
-  const masked=shared?scanBlockLines(lines,block.start,block.end):null;
+  const masked=scanBlockLines(lines,block.start,block.end);
   const readText=image=>{
     const m=masked.get(image.line)??lines[image.line];
     const found=imagesIn(m)[image.at];
     if(!found)throw Error('找不到这张图片。');
     return lines[image.line].slice(found.index,found.index+found.text.length);
   };
-  const order=images.map(image=>shared?readText(image):lines[image.line]);
+  const order=images.map(readText);
   const [moved]=order.splice(from,1);order.splice(to,0,moved);
   const next=lines.slice();
   // From the last image back, so the positions of earlier images on a line stay valid.
   for(let i=images.length-1;i>=0;i--){
     const {line,at}=images[i];
-    next[line]=shared?replaceImage(next[line],at,()=>order[i],masked.get(line)):order[i];
+    next[line]=replaceImage(next[line],at,()=>order[i],masked.get(line));
   }
   return next;
 }
@@ -3591,7 +3653,7 @@ class Annotations extends Component{
     if(!headText.startsWith('{'))return null;
     const direct=parseAnnotation(headText);
     if(direct){first.textContent=direct.rest;return {found:direct,nodes:null};}
-    if(headText.includes('}')||headText.includes('\n'))return null;
+    if(headText.slice(1).includes('{')||headText.includes('}')||headText.includes('\n'))return null;
     const BLOCK=/^(?:BR|MARK|DIV|P|UL|OL|LI|PRE|BLOCKQUOTE|TABLE|HR|H[1-6])$/;
     const pieces=[{node:first,text:headText,isText:true}];
     let total=headText.length,closeNode=null,closeIdx=-1;
@@ -3744,6 +3806,14 @@ class Annotations extends Component{
     if(typeof win?.requestAnimationFrame==='function')this.scrollFrames.set(doc,win.requestAnimationFrame(run));
     else run();
   }
+  ownReadingMarks(root,selector='.aw-annot-target'){
+    if(!root)return [];
+    return [...(root.querySelectorAll?.(selector)||[])].filter(m=>{
+      if(typeof m.closest!=='function')return true;
+      const host=m.closest('.markdown-embed,.inline-embed,.hover-popover');
+      return !host||(typeof root.contains==='function'&&!root.contains(host));
+    });
+  }
   async syncViewportActive(view,knownItems){
     const centers=this.centerViews();
     if(!centers.length||!view?.file)return;
@@ -3759,7 +3829,7 @@ class Annotations extends Component{
     }else{
       const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
       if(preview){
-        const marks=[...(preview.querySelectorAll?.('.aw-annot-target')||[])];
+        const marks=this.ownReadingMarks(preview);
         const vr=preview.getBoundingClientRect();
         const idx=findClosestVisibleIndex(marks.map(m=>m.getBoundingClientRect()),vr.top,vr.bottom>vr.top?vr.bottom:vr.top+preview.clientHeight);
         if(idx>=0)active=this.matchReadingItem(marks[idx],items,marks.length===items.length?idx:-1);
@@ -3820,7 +3890,8 @@ class Annotations extends Component{
       view.editor.scrollIntoView?.({from:pos,to:end},true);
       view.editor.focus?.();
     }else{
-      const marks=[...(view.contentEl?.querySelectorAll?.('.markdown-reading-view .aw-annot-target')||[])];
+      const readingRoot=view.contentEl?.querySelector?.('.markdown-reading-view')||view.contentEl;
+      const marks=this.ownReadingMarks(readingRoot,readingRoot===view.contentEl?'.markdown-reading-view .aw-annot-target':'.aw-annot-target');
       const secMarks=[];
       const matching=marks.filter(m=>{
         const noteEl=m.querySelector?.('.aw-annot'),meta=noteEl&&this.noteMeta.get(noteEl);
@@ -3834,7 +3905,7 @@ class Annotations extends Component{
         const firstMeta=this.noteMeta.get(matching[0].querySelector?.('.aw-annot'));
         const info=firstMeta?.ctx?.getSectionInfo?.(firstMeta.el);
         const secItems=info?.text?collectNoteAnnotations(info.text).filter(a=>a.lineIndex>=info.lineStart&&a.lineIndex<=info.lineEnd&&matchesTarget(a.target,firstMeta.target)&&matchesSpec(a,item)):[];
-        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom);
+        const ord=secItems.findIndex(a=>a.docFrom===item.docFrom||(a.lineIndex===item.lineIndex&&a.markFrom===item.markFrom));
         if(ord>=0)hit=matching.find(m=>this.noteMeta.get(m.querySelector?.('.aw-annot'))?.ordinal===ord)||matching[ord]||hit;
       }else if(!hit&&secMarks.length){
         const info=secMarks[0].info;
@@ -3880,7 +3951,7 @@ class Annotations extends Component{
       if(tracked&&tracked.filePath===file.path){anchorLine=tracked.lineIndex;anchorCh=tracked.ch;}
       else{
         const preview=view.contentEl?.querySelector?.('.markdown-reading-view .markdown-preview-view');
-        const marks=preview?[...(preview.querySelectorAll?.('.aw-annot-target')||[])]:[];
+        const marks=this.ownReadingMarks(preview);
         const vr=preview?.getBoundingClientRect?.();
         const idx=vr?findClosestVisibleIndex(marks.map(m=>m.getBoundingClientRect()),vr.top,vr.bottom>vr.top?vr.bottom:vr.top+preview.clientHeight):-1;
         const curItem=idx>=0?this.matchReadingItem(marks[idx],items,marks.length===items.length?idx:-1):null;
@@ -4086,12 +4157,12 @@ class Annotations extends Component{
   }
   add(editor){
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
-    if(/[\r\n]/.test(selected.trim())){new Notice('手写标注仅支持单行选中文字。');return;}
+    const from=editor.getCursor?.('from'),to=editor.getCursor?.('to');
+    if(/[\r\n]/.test(selected)||(from&&to&&from.line!==to.line)){new Notice('手写标注仅支持单行选中文字。');return;}
     // Already highlighted text keeps one pair of ==.
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
     const snap=typeof editor.getValue==='function'?editor.getValue():null;
-    const from=editor.getCursor?.('from'),to=editor.getCursor?.('to');
     this.openModal({...Format.DEFAULTS,...this.lastStyle,note:''},{title:'添加标注',action:'添加标注'},spec=>{
       if(snap!==null&&editor.getValue()!==snap)throw Error('笔记内容已变化，请重新选中文字后再试。');
       this.rememberStyle(spec);
@@ -4128,11 +4199,11 @@ class Annotations extends Component{
       return;
     }
     const selected=editor.getSelection(),lead=selected.match(/^\s*/)[0],trail=selected.match(/\s*$/)[0];
+    const from=editor.getCursor('from'),to=editor.getCursor('to');
     if(!selected.trim()){new Notice('请先选中一段文字，或把光标放在已有标注上。');return;}
-    if(/[\r\n]/.test(selected.trim())){new Notice('快速标注仅支持单行选中文字。');return;}
+    if(/[\r\n]/.test(selected)||(from&&to&&from.line!==to.line)){new Notice('快速标注仅支持单行选中文字。');return;}
     const target=selected.trim().replace(/^==([\s\S]*)==$/,'$1');
     if(!target||target.includes('==')||/^=|=$/.test(target)){new Notice('请选择一段不含 == 且首尾不为 = 的文字。');return;}
-    const from=editor.getCursor('from'),to=editor.getCursor('to');
     this.openQuickModal(target,{...Format.DEFAULTS,...this.lastStyle,note:''},spec=>{
       if(!intact())return false;
       this.rememberStyle(spec);
@@ -4292,6 +4363,10 @@ function findAnnotations(text, offset=0, rawText=text) {
   HIGHLIGHT_OPEN.lastIndex=0;
   for(let m;(m=HIGHLIGHT_OPEN.exec(text));){
     if(m.index<pos)continue;
+    if(isEscaped(src,m.index)||isEscaped(src,m.index+m[0].length-2)){
+      HIGHLIGHT_OPEN.lastIndex=m.index+2;
+      continue;
+    }
     const braceStart=m.index+m[0].length;
     const brace=NOTE.exec(src.slice(braceStart));
     if(!brace)continue;
@@ -4393,9 +4468,12 @@ function countUnescapedDoubleDollar(s){
 const hasUnescapedDoubleDollar=s=>countUnescapedDoubleDollar(s)>0;
 // Mask inline code spans, inline math ($...$ / $$...$$), and Obsidian (%%...%%) / HTML (<!--...-->)
 // comments in one left-to-right pass, preserving character offsets: backticks inside math or active
-// comments never pair across spans, and escaped \` or \$ stays literal.
+// comments never pair across spans, escaped \` / \$ / \%% / \<!-- stays literal, closing "$" followed
+// by a digit is rejected (so currency like ($5)...($10) stays plain text), and mid-line "%%" without
+// a closing "%%" on the same line stays literal (matching Obsidian's remark tokenizer).
 function maskLineCodeAndComments(line,state,contentStart=0,meta=null){
-  let i=0,out='';
+  let i=0,out='',seenContent=false;
+  const markContent=at=>{if(at>=contentStart){seenContent=true;if(meta)meta.hasContent=true;}};
   while(i<line.length){
     if(state.obs){
       const end=line.indexOf('%%',i);
@@ -4416,16 +4494,17 @@ function maskLineCodeAndComments(line,state,contentStart=0,meta=null){
         if(m===n){found=j;break;}
         j+=m;
       }
-      if(meta&&i>=contentStart)meta.hasContent=true;
+      markContent(i);
       if(found>=0){out+=' '.repeat(found+n-i);i=found+n;continue;}
       out+=line.slice(i,i+n);i+=n;continue;
     }
     if(line[i]==='$'&&!isEscaped(line,i)){
-      if(meta&&i>=contentStart)meta.hasContent=true;
+      markContent(i);
       if(line[i+1]==='$'){
         let j=i+2,found=-1;
         while(j+1<line.length){
-          if(line[j]==='$'&&line[j+1]==='$'&&!isEscaped(line,j)){found=j;break;}
+          if(line[j]==='\\'){j+=2;continue;}
+          if(line[j]==='$'&&line[j+1]==='$'){found=j;break;}
           j++;
         }
         if(found>i+2){out+=' '.repeat(found+2-i);i=found+2;continue;}
@@ -4434,9 +4513,9 @@ function maskLineCodeAndComments(line,state,contentStart=0,meta=null){
       if(i+1<line.length&&!/\s/.test(line[i+1])){
         let j=i+1,found=-1;
         while(j<line.length){
-          if(line[j]==='$'&&!isEscaped(line,j)){
-            if(!/\s/.test(line[j-1]))found=j;
-            break;
+          if(line[j]==='\\'){j+=2;continue;}
+          if(line[j]==='$'&&!/\s/.test(line[j-1])&&!(j+1<line.length&&/[0-9]/.test(line[j+1]))){
+            found=j;break;
           }
           j++;
         }
@@ -4444,9 +4523,14 @@ function maskLineCodeAndComments(line,state,contentStart=0,meta=null){
       }
       out+='$';i++;continue;
     }
-    if(line.startsWith('%%',i)){out+='  ';i+=2;state.obs=true;continue;}
-    if(line.startsWith('<!--',i)){out+='    ';i+=4;state.html=true;continue;}
-    if(meta&&i>=contentStart&&!/\s/.test(line[i]))meta.hasContent=true;
+    if(line.startsWith('%%',i)&&!isEscaped(line,i)){
+      const close=line.indexOf('%%',i+2);
+      if(close>=0){out+=' '.repeat(close+2-i);i=close+2;continue;}
+      if(!seenContent){out+='  ';i+=2;state.obs=true;continue;}
+      markContent(i);out+='%%';i+=2;continue;
+    }
+    if(line.startsWith('<!--',i)&&!isEscaped(line,i)){out+='    ';i+=4;state.html=true;continue;}
+    if(!/\s/.test(line[i]))markContent(i);
     out+=line[i++];
   }
   return out;
@@ -4456,7 +4540,7 @@ function maskVerbatimInLine(line){
   return maskLineCodeAndComments(String(line||''),{obs:false,html:false});
 }
 function stripBlockquote(raw){
-  let s=String(raw||''),depth=0,prefixLen=0;
+  let s=String(raw||''),depth=0,prefixLen=0,virtual=0;
   while(true){
     const m=/^[ \t]{0,3}>/.exec(s);
     if(!m)break;
@@ -4464,13 +4548,26 @@ function stripBlockquote(raw){
     for(let i=0;i<m[0].length-1;i++)cols+=s[i]==='\t'?(4-(cols%4)):1;
     if(cols>=4)break;
     depth++;
-    prefixLen+=m[0].length;
-    let rest=s.slice(m[0].length);
+    const consumed=m[0].length;
+    const fromVirtual=Math.min(virtual,consumed-1);
+    prefixLen+=consumed-fromVirtual;
+    virtual=0;
+    let rest=s.slice(consumed);
     if(rest[0]===' '){rest=rest.slice(1);prefixLen+=1;}
-    else if(rest[0]==='\t'){rest='   '+rest.slice(1);prefixLen+=1;}
+    else if(rest[0]==='\t'){rest='   '+rest.slice(1);prefixLen+=1;virtual=3;}
     s=rest;
   }
   return {depth,body:s,prefixLen};
+}
+function stripContBlockquote(raw,listIndent){
+  if(!(listIndent>0))return stripBlockquote(raw);
+  let cols=0,idx=0;
+  while(idx<raw.length&&cols<listIndent&&(raw[idx]===' '||raw[idx]==='\t')){
+    const step=raw[idx]==='\t'?(4-(cols%4)):1;
+    if(cols+step>listIndent)break;
+    cols+=step;idx++;
+  }
+  return stripBlockquote(raw.slice(idx));
 }
 function leadingIndent(s){
   let cols=0,idx=0;
@@ -4495,15 +4592,16 @@ function createBlockState(){
 function stepBlockLine(state,raw,{mask=true}={}){
   const {depth:quoteDepth,body,prefixLen}=stripBlockquote(raw);
   if(state.fence){
-    if(quoteDepth<state.fence.quotes){
+    const fq=state.fence.listIndent?stripContBlockquote(raw,state.fence.listIndent):{depth:quoteDepth,body};
+    if(fq.depth<state.fence.quotes){
       state.fence=null;
       state.inParagraph=false;
       state.listIndents.length=0;
       state.prevQuoteDepth=quoteDepth;
     }else{
-      if(quoteDepth===state.fence.quotes){
-        const {cols:indent,idx}=leadingIndent(body);
-        const tail=body.slice(idx);
+      if(fq.depth===state.fence.quotes){
+        const {cols:indent,idx}=leadingIndent(fq.body);
+        const tail=fq.body.slice(idx);
         let k=0;while(k<tail.length&&tail[k]===state.fence.char)k++;
         if(indent-state.fence.baseIndent<4&&k>=state.fence.len&&!tail.slice(k).trim()){
           state.fence=null;state.inParagraph=false;return null;
@@ -4518,9 +4616,10 @@ function stepBlockLine(state,raw,{mask=true}={}){
     state.prevQuoteDepth=quoteDepth;
   }
   if(state.mathBlock){
-    if(quoteDepth<state.mathBlock.quotes){state.mathBlock=null;}
+    const mq=state.mathBlock.listIndent?stripContBlockquote(raw,state.mathBlock.listIndent):{depth:quoteDepth,body};
+    if(mq.depth<state.mathBlock.quotes){state.mathBlock=null;}
     else{
-      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
+      const bodyNoCode=scanCodeSpans(mq.body,full=>' '.repeat(full.length));
       if(hasUnescapedDoubleDollar(bodyNoCode)){state.mathBlock=null;state.inParagraph=false;}
       return null;
     }
@@ -4556,16 +4655,34 @@ function stepBlockLine(state,raw,{mask=true}={}){
     }
     if(isList){
       state.listIndents.push(markerCols);
-      const afterMarker=rest.replace(/^(?:[-*+]|\d+[.)])[ \t]+/,'');
+      let afterMarker=rest.replace(/^(?:[-*+]|\d+[.)])[ \t]+/,'');
+      let subQuotes=quoteDepth,subBase=markerCols,listIndent=0;
+      while(true){
+        const bq=stripBlockquote(afterMarker);
+        if(bq.depth>0){
+          subQuotes+=bq.depth;
+          if(!listIndent)listIndent=subBase;
+          const {cols:bi,idx:bidx}=leadingIndent(bq.body);
+          if(bi>=4){afterMarker='';break;}
+          subBase=0;afterMarker=bq.body.slice(bidx);continue;
+        }
+        const subCols=listMarkerContentCols(afterMarker,0,0);
+        if(subCols!==null){
+          subBase+=subCols;
+          afterMarker=afterMarker.replace(/^(?:[-*+]|\d+[.)])[ \t]+/,'');
+          continue;
+        }
+        break;
+      }
       const mFence=/^(`{3,}|~{3,})(.*)$/.exec(afterMarker);
       if(mFence&&!(mFence[1][0]==='`'&&mFence[2].includes('`'))){
-        state.fence={char:mFence[1][0],len:mFence[1].length,quotes:quoteDepth,baseIndent:markerCols};
+        state.fence={char:mFence[1][0],len:mFence[1].length,quotes:subQuotes,baseIndent:subBase,listIndent};
         state.inParagraph=false;
         return null;
       }
       if(afterMarker.startsWith('$$')){
         const afterNoCode=scanCodeSpans(afterMarker,full=>' '.repeat(full.length));
-        if(countUnescapedDoubleDollar(afterNoCode)%2===1){state.mathBlock={quotes:quoteDepth};state.inParagraph=false;return null;}
+        if(countUnescapedDoubleDollar(afterNoCode)%2===1){state.mathBlock={quotes:subQuotes,listIndent};state.inParagraph=false;return null;}
       }
       state.inParagraph=true;
     }else if(isHeading||isHr||isTable){
@@ -4638,11 +4755,11 @@ function collectDocRangeAnnotations(doc,ranges){
 // Strip inline Markdown formatting so Reading View's mark.textContent matches source targets.
 function plainTarget(raw){
   const codes=[];
-  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'');
-  text=scanCodeSpans(text,(_full,inner)=>{
+  let text=scanCodeSpans(String(raw||''),(_full,inner)=>{
     const code=inner.length>=2&&inner.startsWith(' ')&&inner.endsWith(' ')&&inner.trim()?inner.slice(1,-1):inner;
     return `\u0000${codes.push(code)-1}\u0000`;
   });
+  text=text.replace(/%%[\s\S]*?%%/g,'');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
     const clean=inner.replace(/\\\|/g,'|'),bar=clean.lastIndexOf('|');
     if(bar>=0)return clean.slice(bar+1);
@@ -5225,26 +5342,28 @@ const clamp01=x=>Math.min(1,Math.max(0,x));
 // ruler labels match what Reading view renders, while preserving text inside inline code.
 function cleanHeading(raw){
   const codes=[];
-  let text=String(raw||'').replace(/%%[\s\S]*?%%/g,'');
-  // Preserve CommonMark inline code spans (including multi-backtick spans containing single backticks).
+  const src=String(raw||'');
+  // Preserve CommonMark inline code spans first so %%...%% inside backticks stays literal.
   let out='',i=0;
-  while(i<text.length){
-    if(text[i]!=='`'){out+=text[i++];continue;}
-    let n=0;while(i+n<text.length&&text[i+n]==='`')n++;
+  while(i<src.length){
+    let slashes=0;
+    for(let k=i-1;k>=0&&src[k]==='\\';k--)slashes++;
+    if(src[i]!=='`'||slashes%2===1){out+=src[i++];continue;}
+    let n=0;while(i+n<src.length&&src[i+n]==='`')n++;
     let j=i+n,found=-1;
-    while(j<text.length){
-      if(text[j]!=='`'){j++;continue;}
-      let m=0;while(j+m<text.length&&text[j+m]==='`')m++;
+    while(j<src.length){
+      if(src[j]!=='`'){j++;continue;}
+      let m=0;while(j+m<src.length&&src[j+m]==='`')m++;
       if(m===n){found=j;break;}
       j+=m;
     }
     if(found>=0){
-      const inner=text.slice(i+n,found);
+      const inner=src.slice(i+n,found);
       const code=inner.length>=2&&inner.startsWith(' ')&&inner.endsWith(' ')&&inner.trim()?inner.slice(1,-1):inner;
       out+=`\u0000${codes.push(code)-1}\u0000`;i=found+n;
-    }else{out+=text.slice(i,i+n);i+=n;}
+    }else{out+=src.slice(i,i+n);i+=n;}
   }
-  text=out;
+  let text=out.replace(/%%[\s\S]*?%%/g,'');
   // Annotations right after ==target==: both {标注|...} and {ann ...}.
   text=text.replace(/==((?:[^=\n]|=(?!=))+)==\{[^{}\n]{1,200}\}/g,'$1');
   text=text.replace(/!?\[\[([^\]]+)\]\]/g,(_m,inner)=>{
@@ -5967,7 +6086,12 @@ class Library extends Component{
     }
     // Notes come and go all the time; only pictures and folders change the library.
     const counts=(file,path=file.path)=>!(file instanceof TFile)||L.isImage(path.split('.').pop());
-    this.registerEvent(vault.on('create',file=>{this.failed.delete(file.path);if(counts(file))this.changed();}));
+    this.registerEvent(vault.on('create',file=>{
+      this.failed.delete(file.path);
+      deletePathMap(this.dims,file.path);
+      deletePathMap(this.palettes,file.path);
+      if(counts(file))this.changed();
+    }));
     this.registerEvent(vault.on('rename',(file,oldPath)=>{
       deletePathSet(this.failed,oldPath);
       deletePathSet(this.failed,file.path);
@@ -6049,7 +6173,7 @@ class Library extends Component{
     }
     const win=doc?.defaultView||window;
     while(this.active<4&&this.queue.length){
-      const path=this.queue.shift(),file=this.file(path);
+      const path=this.queue.shift(),file=this.file(path),mtime=file?.stat?.mtime;
       if(!file){this.probing.delete(path);continue;}
       this.active++;
       const img=new win.Image();
@@ -6057,11 +6181,15 @@ class Library extends Component{
       const done=()=>{
         this.active--;this.probing.delete(path);img.onload=img.onerror=null;
         if(this.stopped)return;
+        if(this.file(path)!==file||file.stat?.mtime!==mtime){this.probe([],doc,{needColor});return;}
         if(img.naturalWidth>0&&img.naturalHeight>0){
           this.setDims(path,img.naturalWidth,img.naturalHeight);
           const pal=sampleImageColors(img,doc);
           this.setPalette(path,pal||{colors:[],palette:[]});
-        }else this.failed.add(path);
+        }else{
+          this.failed.add(path);
+          this.changed();
+        }
         this.probe([],doc,{needColor});
       };
       img.onload=done;img.onerror=done;img.src=this.app.vault.getResourcePath(file);
@@ -6467,13 +6595,14 @@ class LibraryView extends ItemView{
 
   // One picture card: thumbnail with its size and type, name, format and file size, stars, tags.
   card(item){
-    const doc=this.contentEl.ownerDocument,file=this.library.file(item.path);
+    const doc=this.contentEl.ownerDocument,file=this.library.file(item.path),mtime=file?.stat?.mtime;
     const card=doc.createElement('div');card.className='aw-lib-card';card.tabIndex=0;card.draggable=true;card.dataset.path=item.path;card.title=item.path;
     const thumb=card.createDiv({cls:'aw-lib-thumb'});
     const img=thumb.createEl('img',{attr:{alt:item.name,loading:'lazy',decoding:'async',draggable:'false'}});
     img.crossOrigin='anonymous';
     if(file)img.src=this.app.vault.getResourcePath(file);
     img.addEventListener('load',()=>{
+      if(this.library.stopped||this.library.file(item.path)!==file||file?.stat?.mtime!==mtime)return;
       const prevDims=this.library.dims.get(item.path);
       this.library.setDims(item.path,img.naturalWidth,img.naturalHeight);
       if(!this.library.palettes.has(item.path)){
@@ -6486,7 +6615,11 @@ class LibraryView extends ItemView{
       if(pal)this.fillSwatches(card,pal.palette);
       if(!prevDims&&now&&this.cols.length>1)this.scheduleRelayout();
     },{once:true});
-    img.addEventListener('error',()=>card.addClass('is-broken'),{once:true});
+    img.addEventListener('error',()=>{
+      if(this.library.stopped||this.library.file(item.path)!==file||file?.stat?.mtime!==mtime)return;
+      card.addClass('is-broken');
+      if(!this.library.failed.has(item.path)){this.library.failed.add(item.path);this.library.changed();}
+    },{once:true});
     const badges=thumb.createDiv({cls:'aw-lib-badges'});
     badges.createSpan({cls:'aw-lib-dims'});
     const kind=L.kindOf(item.ext);

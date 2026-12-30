@@ -450,6 +450,8 @@ body.mod-rtl .aw-ac-actions {background: linear-gradient(270deg, transparent, va
   :is(p,li,blockquote,td,th,.callout-content):has(.aw-annot),
   .aw-annot-target {break-inside: avoid;page-break-inside: avoid;}
   .markdown-reading-view .aw-annot .aw-annot-text {filter: none !important;opacity: 1 !important;box-shadow: none !important;background-color: transparent !important;}
+  .aw-annot-c-rainbow .aw-annot-text,
+  .aw-ac-item.aw-annot-c-rainbow .aw-ac-note {background: none !important;-webkit-background-clip: border-box;background-clip: border-box;color: var(--aw-annot-color, var(--ds-text, #222)) !important;}
   .aw-annot-pin .aw-annot-text {--aw-annot-nudge: 0px !important;}
   /* Margin notes revert to their native 6-direction pinned layout inside A4 margins so nothing clips off-page. */
   .aw-annot-margin-connector {display: none !important;}

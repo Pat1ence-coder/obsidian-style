@@ -21,6 +21,7 @@ body {
   --code-property: rgb(var(--ds-tone-1));
   --code-value: rgb(var(--ds-tone-4));
   --code-important: rgb(var(--ds-tone-5));
+  --code-tag: rgb(var(--ds-tone-5));
   --code-operator: var(--ds-text);
   --table-text-size: var(--ds-table-size);
   --table-header-size: var(--ds-table-size);

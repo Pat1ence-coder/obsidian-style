@@ -138,14 +138,44 @@
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] .image-embed,
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p > img {grid-column:1;}
 .callout[data-callout="figure"][data-callout-metadata="mosaic-right"] > .callout-content > p:first-of-type > :is(.image-embed,img):first-child {grid-column:2;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img)):not(:has(~ :is(.image-embed,img) ~ :is(.image-embed,img))),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(2):not(:has(> :is(.image-embed,img) ~ :is(.image-embed,img))):not(:has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img))) > :is(.image-embed,img):first-child {grid-row:span 1;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(4) > :is(.image-embed,img):first-child {grid-row:span 3;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(5) > :is(.image-embed,img):first-child {grid-row:span 4;}
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:only-of-type > :is(.image-embed,img):first-child:has(~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
-.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:nth-last-of-type(n+6) > :is(.image-embed,img):first-child {grid-row:span 5;}
+/* Match total image count across 1, 2, 3, or N paragraphs at equal specificity so later spans always win cleanly. */
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:where(
+  :only-of-type:has(> :is(.image-embed,img) ~ :is(.image-embed,img)):not(:has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img))),
+  :nth-last-of-type(2):not(:has(> :is(.image-embed,img) ~ :is(.image-embed,img))):not(:has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)))
+) > :is(.image-embed,img):first-child {grid-row:span 1;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:where(
+  :only-of-type:has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(> :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(+ p + p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(4)
+) > :is(.image-embed,img):first-child {grid-row:span 3;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:where(
+  :only-of-type:has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(+ p + p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(> :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(> :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p + p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(3):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p + p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(5)
+) > :is(.image-embed,img):first-child {grid-row:span 4;}
+.callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content > p:first-of-type:where(
+  :only-of-type:has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)):has(+ p > :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(2):has(> :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img) ~ :is(.image-embed,img)),
+  :nth-last-of-type(n+6)
+) > :is(.image-embed,img):first-child {grid-row:span 5;}
 @media screen {
   .callout[data-callout="figure"][data-callout-metadata^="mosaic-"] > .callout-content {width:100%;max-width:calc(var(--aw-figure-cell-max) * 2.5 + 16px);margin-inline:auto;}
   /* Let unsized mosaic images hug their own rendered aspect box (same as grid-*) so tall portraits never letterbox. */
