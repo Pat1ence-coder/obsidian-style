@@ -94,6 +94,10 @@ body.theme-dark .aw-figure-resize {box-shadow:0 0 0 2px rgba(0,0,0,.65),0 2px 6p
 @media (prefers-reduced-motion:reduce) {
   .aw-figure-outline,.aw-figure-resize {transition:none;}
 }
+@media (forced-colors:active) {
+  button.aw-figure-option[aria-pressed="true"] {border:1px solid Highlight;outline:1px solid Highlight;}
+  .aw-figure-resize {border-color:Highlight;background:Canvas;}
+}
 body.aw-figure-tools-off :is(.aw-figure-bar,.aw-figure-resize,.aw-figure-grip,.aw-figure-outline) {display:none;}
 @media print {
   :is(.aw-figure-bar,.aw-figure-resize,.aw-figure-grip) {display:none !important;}

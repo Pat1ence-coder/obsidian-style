@@ -59,7 +59,8 @@
   .markdown-rendered .inline-title {font-size:var(--ds-title-size);font-family:var(--ds-font-academic-heading);text-align:center;margin:0 0 16pt;}
   .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {break-after:avoid;page-break-after:avoid;margin-block-start:14pt;margin-block-end:6pt;}
   .markdown-rendered :is(p,li) {orphans:3;widows:3;}
-  .markdown-rendered a {color:inherit;text-decoration:none;}
+  .markdown-rendered a,
+  body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.is-unresolved .cm-underline) {color:inherit;text-decoration:none;}
   .markdown-rendered :is(.table-wrapper,.el-table) {overflow:visible;max-width:100%;}
   .markdown-rendered table {width:100%;max-width:100%;table-layout:auto;break-inside:auto;box-shadow:none;}
   .markdown-rendered table :is(th,td) {padding:5pt 6pt;font-size:var(--ds-table-size);overflow-wrap:anywhere;white-space:normal;}

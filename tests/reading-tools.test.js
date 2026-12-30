@@ -1060,3 +1060,113 @@ test('round-5 guards: annotation scanner edge cases, Live Preview masked target,
   assert.equal(A.replaceSectionAnnotation('==重点=={见 *说明*|红}','重点',{...A.DEFAULTS,note:'见 说明',color:'red'},0,'{改注|绿}'),'==重点=={改注|绿}');
   assert.equal(A.replaceSectionAnnotation('==时间复杂度=={上界为 $O(n \\log n)$ 推导}','时间复杂度',{...A.DEFAULTS,note:'上界为 𝑂(𝑛log\u2061𝑛) 推导'},0,'{已改公式}'),'==时间复杂度=={已改公式}');
 });
+
+test('round-6 annotation guards: rich editReading preserves Markdown, pipe-in-code/disambig DOM parsing, scanner edge cases, LP %% closing line and MathJax rewrites',async()=>{
+  // 1. Escaped backticks, loose list continuation, tab sub-list, blockquote 3 spaces, indented $$ & unclosed > $$, back-to-back ==a====b==.
+  const doc=[
+    '\\`hello ==转义后目标=={不应屏蔽} \\`',
+    '',
+    '- 列表项',
+    '',
+    '    ==松散列表续行=={续行应扫描}',
+    '',
+    '- 父项',
+    '\t- ==Tab子列表=={Tab应扫描}',
+    '',
+    '>    ==引用三空格=={引用应扫描}',
+    '',
+    '    $$',
+    '',
+    '==缩进美元之后=={不应被吞}',
+    '',
+    '> $$',
+    '> x',
+    '',
+    '==引用外目标=={离开引用应复位}',
+    '',
+    '==a====b=={紧邻目标}',
+  ].join('\n');
+  const items=A.collectNoteAnnotations(doc);
+  assert.deepEqual(items.map(x=>[x.target,x.note]),[
+    ['转义后目标','不应屏蔽'],
+    ['松散列表续行','续行应扫描'],
+    ['Tab子列表','Tab应扫描'],
+    ['引用三空格','引用应扫描'],
+    ['缩进美元之后','不应被吞'],
+    ['引用外目标','离开引用应复位'],
+    ['b','紧邻目标'],
+  ]);
+
+  // 2. Live Preview multi-line %% comment closing line still shows annotations after closing %%.
+  const lpText='%%\ncomment body\n%% ==多行注释尾行=={尾行应显示}';
+  const lpLines=lpText.split('\n');
+  let off=0;
+  const lpMeta=lpLines.map((t,idx)=>{const from=off,to=off+t.length;off=to+1;return {number:idx+1,from,to,text:t};});
+  const cmDoc={
+    lines:lpMeta.length,
+    line:n=>lpMeta[n-1],
+    lineAt:pos=>lpMeta.find(l=>pos>=l.from&&pos<=l.to)||lpMeta[lpMeta.length-1],
+  };
+  const lpFound=A.collectDocRangeAnnotations(cmDoc,[{from:lpMeta[2].from,to:lpMeta[2].to}]);
+  assert.equal(lpFound.length,1);
+  assert.equal(lpText.slice(lpFound[0].targetFrom,lpFound[0].targetTo),'多行注释尾行');
+
+  // 3. Reading View consumeReadingAnnotation keeps <code>a|红</code> unsplit and strips |右下 on disambiguated {*a*|红|右下}.
+  const {Annotations}=loadModule('annotations.js',{obsidian:obsidianStub,'@codemirror/view':{},'@codemirror/language':{}});
+  const ra=new Annotations({app:{workspace:{on(){}},vault:{}},data:{settings:{}}});
+  const mkNode=(tag,txt,children=[])=>{
+    const el={nodeType:1,tagName:tag,textContent:txt,childNodes:children,children,removed:false,remove(){this.removed=true;},querySelector:()=>null};
+    for(let i=0;i<children.length;i++)children[i].nextSibling=children[i+1]||null;
+    return el;
+  };
+  const mkText=txt=>({nodeType:3,textContent:txt,removed:false,remove(){this.removed=true;}});
+  const mkDoc=()=>({
+    createDocumentFragment:()=>{const f={nodes:[],appendChild(n){this.nodes.push(n);}};return f;},
+    createTextNode:t=>mkText(t),
+  });
+  const linkChain=(...nodes)=>{for(let i=0;i<nodes.length;i++)nodes[i].nextSibling=nodes[i+1]||null;return nodes[0];};
+
+  const pipeMark=linkChain(mkNode('MARK','管道目标'),mkText('{'),mkNode('CODE','a|红'),mkText('}'));
+  const pipeRes=ra.consumeReadingAnnotation(pipeMark,mkDoc());
+  assert.equal(pipeRes.found.color,'blue','|红 inside <code> is not an option');
+  assert.equal(pipeRes.found.note,'a|红');
+  assert.equal(pipeRes.nodes.nodes.length,1);
+  assert.equal(pipeRes.nodes.nodes[0].tagName,'CODE');
+
+  const disMark=linkChain(mkNode('MARK','消歧目标'),mkText('{'),mkNode('EM','a'),mkText('|红|右下}'));
+  const disRes=ra.consumeReadingAnnotation(disMark,mkDoc());
+  assert.equal(disRes.found.dir,'se');
+  assert.equal(disRes.found.color,'blue');
+  assert.equal(disRes.found.note,'a|红');
+  assert.deepEqual(disRes.nodes.nodes.map(n=>n.tagName||n.textContent),['EM','|红'],'|右下 stripped from rich DOM');
+
+  // 4. editReading preserves raw Markdown (`code`) when user only changes colour, and MathJax \alpha / $x^2$ rewrites succeed.
+  let richDisk='==富文本目标=={看 `code` 说明}\n==希腊目标=={$\\alpha$}\n==$x^2$=={目标上标}';
+  const file={path:'r6.md',extension:'md'};
+  const editorAnn=new Annotations({
+    app:{
+      workspace:{on(){},getLeavesOfType:()=>[{view:{file,containerEl:{contains:()=>true}}}]},
+      vault:{async process(_f,fn){richDisk=fn(richDisk);}},
+    },
+    data:{settings:{}},
+  });
+  const info={lineStart:0,lineEnd:2,text:richDisk};
+  const noteFake={closest:()=>null};
+  editorAnn.noteMeta.set(noteFake,{el:{},ctx:{getSectionInfo:()=>info},target:'富文本目标',spec:{...A.DEFAULTS,note:'看 code 说明'},ordinal:0,sectionIndex:0,sectionTotal:3});
+  editorAnn.openModal=(spec,_l,submit)=>{
+    assert.equal(spec.note,'看 `code` 说明','editReading loads raw Markdown instead of flattened text');
+    submit({...spec,color:'red'});
+  };
+  editorAnn.editReading(noteFake);
+  await new Promise(r=>setImmediate(r));
+  assert.match(richDisk,/==富文本目标==\{看 `code` 说明\|红\}/,'backticks survived colour-only save');
+
+  assert.equal(
+    A.replaceSectionAnnotation(richDisk,'希腊目标',{...A.DEFAULTS,note:'α'},0,'{$\\beta$}',{sectionIndex:1,sectionTotal:3}),
+    '==富文本目标=={看 `code` 说明|红}\n==希腊目标=={$\\beta$}\n==$x^2$=={目标上标}',
+  );
+  assert.equal(
+    A.replaceSectionAnnotation(richDisk,'x2',{...A.DEFAULTS,note:'目标上标'},0,'{改后上标}',{sectionIndex:2,sectionTotal:3}),
+    '==富文本目标=={看 `code` 说明|红}\n==希腊目标=={$\\alpha$}\n==$x^2$=={改后上标}',
+  );
+});

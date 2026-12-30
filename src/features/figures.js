@@ -156,7 +156,9 @@ function convertSelection(editor) {
   const lines=editor.getValue().split(/\r?\n/);
   if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
   const mode=found.length>1?'grid-2':'center';
-  const width=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
+  const rawSize=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
+  const sizeParts=rawSize?rawSize.split('x').map(Number):[];
+  const width=sizeParts.length&&sizeParts.every(n=>Number.isInteger(n)&&n>=1&&n<=4096)?rawSize:'';
   const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
   const before=editor.getRange({line:0,ch:0},from);
   const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};

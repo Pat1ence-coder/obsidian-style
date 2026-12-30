@@ -38,6 +38,8 @@ body {
   --link-decoration-thickness: 1px;
   --link-unresolved-color: color-mix(in srgb, var(--ds-warm) 55%, var(--ds-muted));
   --link-unresolved-opacity: 1;
+  --link-unresolved-decoration-style: dashed;
+  --link-unresolved-decoration-color: rgba(var(--ds-tone-amber),.42);
   --list-marker-color: rgba(var(--ds-tone-amber),.72);
   --list-marker-color-hover: var(--ds-warm);
   --list-marker-color-collapsed: var(--ds-warm);
@@ -70,8 +72,8 @@ body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):no
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline) {text-decoration-color: rgba(var(--ds-tone-amber),.36);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) a.internal-link.is-unresolved {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
+body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.is-unresolved .cm-underline) {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
+body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(a.internal-link,a.external-link,.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
 .markdown-rendered mark {border-radius: 3px;padding: 0 .12em;color: inherit;}
 .markdown-rendered .footnotes {font-size: var(--ds-caption-size);color: var(--ds-muted);}
 /* Width is explicit even if Obsidian's readable-line-length preference is off. */

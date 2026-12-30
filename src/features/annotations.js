@@ -6,7 +6,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=require('../core');
 const Format=require('./annotation-format');
 const Center=require('./annotation-center');
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,splitBodyOptions,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,collectDocRangeAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,findSectionAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES,MAX_NOTE}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -26,6 +26,23 @@ function build(doc,node){
   return el;
 }
 const noteNode=(doc,spec)=>build(doc,noteTree(spec));
+function readingNodeText(node){
+  if(!node)return '';
+  if(node.nodeType===3)return String(node.textContent||'');
+  if(node.nodeType&&node.nodeType!==1)return '';
+  if(node.classList?.contains?.('aw-annot'))return '';
+  const tag=String(node.tagName||node.tag||'').toUpperCase();
+  if(tag==='MJX-CONTAINER'){
+    const mml=node.querySelector?.('mjx-assistive-mml');
+    return String(mml?mml.textContent:node.textContent||'');
+  }
+  if(node.childNodes?.length){
+    let out='';
+    for(const child of node.childNodes)out+=readingNodeText(child);
+    return out;
+  }
+  return String(node.textContent||'');
+}
 const livePreview=state=>!editorLivePreviewField||state.field(editorLivePreviewField,false)===true;
 const treeOf=state=>typeof syntaxTree==='function'?syntaxTree(state):null;
 // Code, math, comments and front matter keep their text as written (reading view makes no
@@ -92,16 +109,22 @@ function editorExtension(){
   }
   const buildDecorations=view=>{
     if(!livePreview(view.state))return Decoration.none;
-    const doc=view.state.doc,ranges=view.state.selection.ranges,seen=new Map();
-    for(const {from,to} of view.visibleRanges){
-      // Whole lines, so a match is never cut at the viewport edge.
-      const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
-      const rawSlice=view.state.sliceDoc(start,end);
-      const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
-      for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
+    const doc=view.state.doc,ranges=view.state.selection.ranges;
+    let found;
+    if(typeof doc.line==='function'&&Number.isInteger(doc.lines)){
+      found=collectDocRangeAnnotations(doc,view.visibleRanges);
+    }else{
+      const seen=new Map();
+      for(const {from,to} of view.visibleRanges){
+        const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
+        const rawSlice=view.state.sliceDoc(start,end);
+        const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
+        for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
+      }
+      found=[...seen.values()].sort((x,y)=>x.markFrom-y.markFrom);
     }
     const out=[];
-    for(const a of [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom)){
+    for(const a of found){
       if(verbatim(view.state,a.markFrom)||verbatim(view.state,a.from))continue;
       if(ranges.some(r=>r.from<=a.to&&r.to>=a.markFrom)){out.push(Decoration.mark({class:'aw-annot-source'}).range(a.from,a.to));continue;}
       out.push(Decoration.replace({widget:new PinnedWidget(a,view.state.sliceDoc(a.targetFrom,a.targetTo))}).range(a.markFrom,a.to));
@@ -631,32 +654,25 @@ class Annotations extends Component{
       }else return null;
     }
     if(!closeNode)return null;
-    const rawText=pieces.map(p=>p.text).join('');
-    const found=parseAnnotation(rawText);
-    if(!found)return null;
-    // Strip the opening "{" and closing "|options}" while preserving inline elements (code/math/em).
-    const body=rawText.slice(1,-1);
-    const bar=body.lastIndexOf('|');
-    let trimEnd=1; // closing "}"
-    if(bar>=0){
-      const suffix=body.slice(bar+1).trim();
-      const tailFromBar=body.slice(bar-(bar>0&&body[bar-1]==='\\'?1:0));
-      const parsedWithoutOpt=parseAnnotation(`{${body.slice(0,body.length-tailFromBar.length)}}`);
-      if(suffix&&parsedWithoutOpt&&parsedWithoutOpt.note===found.note){
-        trimEnd=tailFromBar.length+1;
-      }
-    }
+    // Options "|options}" can only live in the trailing plain text node; pipes inside inline
+    // elements like <code>a|红</code> belong to the note text itself.
     const lastPiece=pieces[pieces.length-1];
-    const keepRich=trimEnd<=lastPiece.text.length&&typeof doc?.createDocumentFragment==='function';
+    const firstBody=pieces[0].text.slice(1);
+    const middleText=pieces.slice(1,-1).map(p=>p.text).join('');
+    const lastTail=lastPiece.text.slice(0,-1);
+    const {notePart:tailNotePart,spec}=splitBodyOptions(lastTail);
+    const noteText=(firstBody+middleText+tailNotePart).replace(/\\\|/g,'|').trim();
+    if(!noteText||noteText.length>MAX_NOTE)return null;
+    const found={...spec,note:noteText};
     const rest=String(closeNode.textContent||'').slice(closeIdx+1);
     let nodes=null;
-    if(keepRich){
+    if(typeof doc?.createDocumentFragment==='function'){
       nodes=doc.createDocumentFragment();
-      const firstBody=pieces[0].text.slice(1);
-      if(firstBody)nodes.appendChild(doc.createTextNode(firstBody));
+      const headKeep=firstBody.replace(/^\s+/,'').replace(/\\\|/g,'|');
+      if(headKeep)nodes.appendChild(doc.createTextNode(headKeep));
       pieces[0].node.remove?.();
       for(let i=1;i<pieces.length-1;i++)nodes.appendChild(pieces[i].node);
-      const tailKeep=lastPiece.text.slice(0,lastPiece.text.length-trimEnd);
+      const tailKeep=tailNotePart.replace(/\\\|/g,'|').replace(/\s+$/,'');
       if(tailKeep)nodes.appendChild(doc.createTextNode(tailKeep));
       if(rest)closeNode.textContent=rest;
       else closeNode.remove?.();
@@ -668,12 +684,13 @@ class Annotations extends Component{
     return {found,nodes};
   }
   process(el,ctx){
-    const counts=new Map();
+    const counts=new Map(),metas=[];
     for(const mark of el.querySelectorAll('mark')){
       const consumed=this.consumeReadingAnnotation(mark,el.ownerDocument);
       if(!consumed)continue;
       const {found,nodes}=consumed;
-      for(const name of targetClasses(found,mark.textContent))mark.classList.add(name);
+      const targetText=readingNodeText(mark);
+      for(const name of targetClasses(found,targetText))mark.classList.add(name);
       tint(mark,found);
       const note=noteNode(el.ownerDocument,found);
       const holder=note.children[1];
@@ -682,12 +699,15 @@ class Annotations extends Component{
       if(ctx){
         textEl?.setAttribute?.('tabindex','0');
         textEl?.setAttribute?.('role','button');
-        const key=`${mark.textContent}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;
+        const key=`${targetText}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;
         counts.set(key,ordinal+1);
-        this.noteMeta.set(note,{el,ctx,target:mark.textContent,spec:{...found},ordinal});
+        const meta={el,ctx,target:targetText,spec:{...found},ordinal,sectionIndex:metas.length,sectionTotal:0};
+        metas.push(meta);
+        this.noteMeta.set(note,meta);
       }
       mark.appendChild(note);
     }
+    for(const m of metas)m.sectionTotal=metas.length;
     scheduleClamp(el);
     this.scheduleMargin(el);
   }
@@ -998,7 +1018,12 @@ class Annotations extends Component{
     const info=meta?.ctx?.getSectionInfo?.(meta.el),file=view?.file;
     const isFile=TFile?file instanceof TFile:Boolean(file?.path);
     if(!meta||!info||!isFile){new Notice('无法定位这条标注的源码，请在编辑视图中修改。');return;}
-    this.openModal(meta.spec,{
+    // Prefer the raw Markdown spec from info.text so inline code, math, emphasis and links survive editing.
+    const shownLines=String(info.text??'').split(/\r?\n/);
+    const sectionText=shownLines.slice(info.lineStart,info.lineEnd+1).join('\n');
+    const sourceHit=findSectionAnnotation(sectionText,meta.target,meta.spec,meta.ordinal,meta);
+    const initialSpec=sourceHit?{note:sourceHit.note,dir:sourceHit.dir,color:sourceHit.color,custom:sourceHit.custom,line:sourceHit.line,highlight:sourceHit.highlight}:meta.spec;
+    this.openModal(initialSpec,{
       title:'编辑标注',action:'保存',
       onRemove:()=>void this.rewriteReading(file,info,meta,''),
     },spec=>{
@@ -1014,7 +1039,7 @@ class Annotations extends Component{
         const {lines}=splitLines(data);
         const actual=lines.slice(info.lineStart,info.lineEnd+1).join('\n');
         if(actual!==expected)throw Error('笔记内容已变化，请稍后重试。');
-        const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement).split('\n');
+        const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement,meta).split('\n');
         return spliceLines(data,info.lineStart,info.lineEnd,updated);
       });
       return true;

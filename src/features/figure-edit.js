@@ -21,7 +21,18 @@ function findBlock(lines, line) {
 }
 function findBlocksInRange(lines, startLine, endLine) {
   const from=Math.max(0,startLine|0),to=Math.min(lines.length-1,endLine|0),blocks=[];
+  let fence=null;
   for(let i=from;i<=to;i++){
+    const clean=String(lines[i]||'').replace(/\r$/,'');
+    const quotePrefix=/^(?:\s*>)*/.exec(clean)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
+    const body=clean.slice(quotePrefix.length);
+    if(fence){
+      if(quoteDepth<fence.quotes)fence=null;
+      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
+      else continue;
+    }
+    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
+    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
     const header=HEADER.exec(lines[i]);
     if(!header||header[2].toLowerCase()!=='figure')continue;
     const block=findBlock(lines,i);

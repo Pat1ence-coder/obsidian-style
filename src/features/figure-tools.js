@@ -381,8 +381,10 @@ class FigureTools extends Component {
     if(!info||!(file instanceof TFile))return null;
     const line=info.lineStart,lineEnd=Number.isInteger(info.lineEnd)?info.lineEnd:line;
     const shown=String(info.text??'').split(/\r?\n/);
-    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]):[];
-    const figOrdinal=Math.max(0,sectionFigs.indexOf(figure));
+    const editableFig=f=>!f.parentElement?.closest?.('.callout,blockquote')&&!f.closest?.('.markdown-embed,.hover-popover');
+    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]).filter(editableFig):[];
+    const figOrdinal=sectionFigs.length?sectionFigs.indexOf(figure):0;
+    if(figOrdinal<0)return null;
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
@@ -393,11 +395,13 @@ class FigureTools extends Component {
         }
         lines.push(data.slice(start));
         const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
-        const direct=Edit.findBlock(lines,line);
-        let block=direct&&direct.start===line?direct:null;
-        if(!block&&!direct&&lineEnd>line){
-          const inSection=Edit.findBlocksInRange(lines,line,lineEnd);
-          block=inSection[figOrdinal]??null;
+        const inSection=lineEnd>line?Edit.findBlocksInRange(lines,line,lineEnd):[];
+        let block=null;
+        if(inSection.length){
+          block=sectionFigs.length&&inSection.length!==sectionFigs.length?null:(inSection[figOrdinal]??null);
+        }else{
+          const direct=Edit.findBlock(lines,line);
+          block=direct&&direct.start===line?direct:null;
         }
         const same=block&&block.start>=line&&(lineEnd<=line||block.end<=lineEnd)&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');

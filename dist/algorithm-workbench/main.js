@@ -182,8 +182,12 @@ class WorkbenchPlugin extends Plugin {
   }
   trackUpdate(update) {
     if(!update.docChanged || !this.data.settings.tracking || this.stopped)return;
-    const file=update.state.field(editorInfoField,false)?.file;
+    const info=update.state.field(editorInfoField,false),file=info?.file;
     if(!(file instanceof TFile)||file.extension!=='md'||Core.isExcluded(file.path,this.data.settings.excludedFolders))return;
+    // Ignore embedded CodeMirror sub-editors (such as Live Preview table cells) that share
+    // editorInfoField with the parent note; Obsidian syncs their edits to info.editor.cm.
+    if(info.editor?.cm&&update.view&&info.editor.cm!==update.view)return;
+    if(update.view?.dom?.closest?.('.cm-table-widget'))return;
     const date=Core.dayKey(); this.cleanRecords(date);
     let active=false;
     for(const tr of update.transactions) {
@@ -563,11 +567,24 @@ function doneTasks(doc, ranges) {
   const lines = doc.sliceString(0, maxEnd).split('\n');
   let i = 0, pos = 0, fence = null, total = 0;
   if (lines[0]?.replace(/\r$/,'').trim() === '---') {
-    let close = 1;
-    while (close < lines.length && !/^(?:---|\.\.\.)\s*$/.test(lines[close].replace(/\r$/,''))) close++;
-    if (close < lines.length) {
-      for (let k = 0; k <= close; k++) pos += lines[k].length + 1;
-      i = close + 1;
+    // Look ahead past maxEnd so incremental edits inside valid YAML frontmatter still see the closing "---".
+    let fmEndPos = -1;
+    if (typeof doc.line === 'function' && Number.isInteger(doc.lines)) {
+      for (let n = 2; n <= doc.lines; n++) {
+        if (/^(?:---|\.\.\.)\s*$/.test(doc.line(n).text.replace(/\r$/,''))) { fmEndPos = doc.line(n).to; break; }
+      }
+    } else {
+      const restStart = lines[0].length + 1;
+      const rest = doc.sliceString(restStart).split('\n');
+      let p = restStart;
+      for (const r of rest) {
+        if (/^(?:---|\.\.\.)\s*$/.test(r.replace(/\r$/,''))) { fmEndPos = p + r.length; break; }
+        p += r.length + 1;
+      }
+    }
+    if (fmEndPos >= 0) {
+      if (maxEnd <= fmEndPos) return 0;
+      while (i < lines.length && pos <= fmEndPos) { pos += lines[i].length + 1; i++; }
     }
   }
   for (; i < lines.length; i++) {
@@ -2048,7 +2065,9 @@ function convertSelection(editor) {
   const lines=editor.getValue().split(/\r?\n/);
   if(findBlock(lines,from.line)||findBlock(lines,to.line))return false;
   const mode=found.length>1?'grid-2':'center';
-  const width=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
+  const rawSize=found.length===1&&(found[0].size||found[0].width)?String(found[0].size||found[0].width):'';
+  const sizeParts=rawSize?rawSize.split('x').map(Number):[];
+  const width=sizeParts.length&&sizeParts.every(n=>Number.isInteger(n)&&n>=1&&n<=4096)?rawSize:'';
   const markdown=figureMarkdown(found.map(x=>x.text),'',width,mode);
   const before=editor.getRange({line:0,ch:0},from);
   const end={line:editor.lastLine(),ch:editor.getLine(editor.lastLine()).length};
@@ -2109,26 +2128,34 @@ function formatSizePart(match) {
   if(!match)return null;
   const w=Number(match[1]);
   if(!(w>=1))return null;
-  return match[2]?`${w}x${Number(match[2])}`:String(w);
+  if(match[2]!=null){
+    const h=Number(match[2]);
+    if(!(h>=1))return null;
+    return `${w}x${h}`;
+  }
+  return String(w);
 }
 function parseWikiInner(inner) {
   if(!inner)return null;
   const split=splitTrailingPipe(inner);
   if(split){
     const sizeMatch=SIZE_PART.exec(split.tail);
-    if(sizeMatch&&split.prefix){
-      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    const size=formatSizePart(sizeMatch);
+    if(size&&split.prefix){
+      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1]),size};
     }
   }
   return {prefix:inner,sep:'|',width:null,size:null};
 }
 function parseMdAlt(alt) {
   const bare=SIZE_PART.exec(alt);
-  if(bare)return {alt:'',sep:'',bareSize:true,width:Number(bare[1])||null,size:formatSizePart(bare)};
+  const bareFormatted=formatSizePart(bare);
+  if(bareFormatted)return {alt:'',sep:'',bareSize:true,width:Number(bare[1]),size:bareFormatted};
   const split=splitTrailingPipe(alt);
   if(split){
     const sizeMatch=SIZE_PART.exec(split.tail);
-    if(sizeMatch)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    const size=formatSizePart(sizeMatch);
+    if(size)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1]),size};
   }
   return {alt,sep:'|',bareSize:false,width:null,size:null};
 }
@@ -2264,7 +2291,18 @@ function findBlock(lines, line) {
 }
 function findBlocksInRange(lines, startLine, endLine) {
   const from=Math.max(0,startLine|0),to=Math.min(lines.length-1,endLine|0),blocks=[];
+  let fence=null;
   for(let i=from;i<=to;i++){
+    const clean=String(lines[i]||'').replace(/\r$/,'');
+    const quotePrefix=/^(?:\s*>)*/.exec(clean)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
+    const body=clean.slice(quotePrefix.length);
+    if(fence){
+      if(quoteDepth<fence.quotes)fence=null;
+      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;continue;}
+      else continue;
+    }
+    const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
+    if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};continue;}
     const header=HEADER.exec(lines[i]);
     if(!header||header[2].toLowerCase()!=='figure')continue;
     const block=findBlock(lines,i);
@@ -2755,8 +2793,10 @@ class FigureTools extends Component {
     if(!info||!(file instanceof TFile))return null;
     const line=info.lineStart,lineEnd=Number.isInteger(info.lineEnd)?info.lineEnd:line;
     const shown=String(info.text??'').split(/\r?\n/);
-    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]):[];
-    const figOrdinal=Math.max(0,sectionFigs.indexOf(figure));
+    const editableFig=f=>!f.parentElement?.closest?.('.callout,blockquote')&&!f.closest?.('.markdown-embed,.hover-popover');
+    const sectionFigs=sectionEl?(sectionEl.matches?.(FIGURE)?[sectionEl]:[...sectionEl.querySelectorAll(FIGURE)]).filter(editableFig):[];
+    const figOrdinal=sectionFigs.length?sectionFigs.indexOf(figure):0;
+    if(figOrdinal<0)return null;
     return {apply:async change=>{
       let changed=false;
       await this.app.vault.process(file,data=>{
@@ -2767,11 +2807,13 @@ class FigureTools extends Component {
         }
         lines.push(data.slice(start));
         const defaultEol=eols.includes('\r\n')?'\r\n':'\n';
-        const direct=Edit.findBlock(lines,line);
-        let block=direct&&direct.start===line?direct:null;
-        if(!block&&!direct&&lineEnd>line){
-          const inSection=Edit.findBlocksInRange(lines,line,lineEnd);
-          block=inSection[figOrdinal]??null;
+        const inSection=lineEnd>line?Edit.findBlocksInRange(lines,line,lineEnd):[];
+        let block=null;
+        if(inSection.length){
+          block=sectionFigs.length&&inSection.length!==sectionFigs.length?null:(inSection[figOrdinal]??null);
+        }else{
+          const direct=Edit.findBlock(lines,line);
+          block=direct&&direct.start===line?direct:null;
         }
         const same=block&&block.start>=line&&(lineEnd<=line||block.end<=lineEnd)&&lines.slice(block.start,block.end+1).join('\n')===shown.slice(block.start,block.end+1).join('\n');
         if(!same)throw Error('笔记内容已变化，请稍后重试。');
@@ -2818,7 +2860,7 @@ try{({syntaxTree}=require('@codemirror/language'));}catch{}
 const Core=__awRequire("core.js");
 const Format=__awRequire("features/annotation-format.js");
 const Center=__awRequire("features/annotation-center.js");
-const {parseAnnotation,findAnnotations,formatAnnotation,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES}=Format;
+const {parseAnnotation,findAnnotations,formatAnnotation,splitBodyOptions,targetClasses,noteTree,maskVerbatimInLine,collectNoteAnnotations,collectDocRangeAnnotations,matchesTarget,matchesSpec,sameSpec,splitLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,findSectionAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,DIRECTIONS,COLORS,LINES,MAX_NOTE}=Format;
 const SVG='http://www.w3.org/2000/svg';
 const STYLE_KEYS=['dir','color','custom','line','highlight'];
 const MARGIN_GAP=12,MARGIN_CONNECTOR_GAP=38,MARGIN_MIN_EXTRA=52,RULER_CLEARANCE=36,FLASH_MS=900;
@@ -2838,6 +2880,23 @@ function build(doc,node){
   return el;
 }
 const noteNode=(doc,spec)=>build(doc,noteTree(spec));
+function readingNodeText(node){
+  if(!node)return '';
+  if(node.nodeType===3)return String(node.textContent||'');
+  if(node.nodeType&&node.nodeType!==1)return '';
+  if(node.classList?.contains?.('aw-annot'))return '';
+  const tag=String(node.tagName||node.tag||'').toUpperCase();
+  if(tag==='MJX-CONTAINER'){
+    const mml=node.querySelector?.('mjx-assistive-mml');
+    return String(mml?mml.textContent:node.textContent||'');
+  }
+  if(node.childNodes?.length){
+    let out='';
+    for(const child of node.childNodes)out+=readingNodeText(child);
+    return out;
+  }
+  return String(node.textContent||'');
+}
 const livePreview=state=>!editorLivePreviewField||state.field(editorLivePreviewField,false)===true;
 const treeOf=state=>typeof syntaxTree==='function'?syntaxTree(state):null;
 // Code, math, comments and front matter keep their text as written (reading view makes no
@@ -2904,16 +2963,22 @@ function editorExtension(){
   }
   const buildDecorations=view=>{
     if(!livePreview(view.state))return Decoration.none;
-    const doc=view.state.doc,ranges=view.state.selection.ranges,seen=new Map();
-    for(const {from,to} of view.visibleRanges){
-      // Whole lines, so a match is never cut at the viewport edge.
-      const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
-      const rawSlice=view.state.sliceDoc(start,end);
-      const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
-      for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
+    const doc=view.state.doc,ranges=view.state.selection.ranges;
+    let found;
+    if(typeof doc.line==='function'&&Number.isInteger(doc.lines)){
+      found=collectDocRangeAnnotations(doc,view.visibleRanges);
+    }else{
+      const seen=new Map();
+      for(const {from,to} of view.visibleRanges){
+        const start=doc.lineAt(from).from,end=doc.lineAt(to).to;
+        const rawSlice=view.state.sliceDoc(start,end);
+        const maskedSlice=rawSlice.split('\n').map(maskVerbatimInLine).join('\n');
+        for(const a of findAnnotations(maskedSlice,start,rawSlice))seen.set(a.from,a);
+      }
+      found=[...seen.values()].sort((x,y)=>x.markFrom-y.markFrom);
     }
     const out=[];
-    for(const a of [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom)){
+    for(const a of found){
       if(verbatim(view.state,a.markFrom)||verbatim(view.state,a.from))continue;
       if(ranges.some(r=>r.from<=a.to&&r.to>=a.markFrom)){out.push(Decoration.mark({class:'aw-annot-source'}).range(a.from,a.to));continue;}
       out.push(Decoration.replace({widget:new PinnedWidget(a,view.state.sliceDoc(a.targetFrom,a.targetTo))}).range(a.markFrom,a.to));
@@ -3443,32 +3508,25 @@ class Annotations extends Component{
       }else return null;
     }
     if(!closeNode)return null;
-    const rawText=pieces.map(p=>p.text).join('');
-    const found=parseAnnotation(rawText);
-    if(!found)return null;
-    // Strip the opening "{" and closing "|options}" while preserving inline elements (code/math/em).
-    const body=rawText.slice(1,-1);
-    const bar=body.lastIndexOf('|');
-    let trimEnd=1; // closing "}"
-    if(bar>=0){
-      const suffix=body.slice(bar+1).trim();
-      const tailFromBar=body.slice(bar-(bar>0&&body[bar-1]==='\\'?1:0));
-      const parsedWithoutOpt=parseAnnotation(`{${body.slice(0,body.length-tailFromBar.length)}}`);
-      if(suffix&&parsedWithoutOpt&&parsedWithoutOpt.note===found.note){
-        trimEnd=tailFromBar.length+1;
-      }
-    }
+    // Options "|options}" can only live in the trailing plain text node; pipes inside inline
+    // elements like <code>a|红</code> belong to the note text itself.
     const lastPiece=pieces[pieces.length-1];
-    const keepRich=trimEnd<=lastPiece.text.length&&typeof doc?.createDocumentFragment==='function';
+    const firstBody=pieces[0].text.slice(1);
+    const middleText=pieces.slice(1,-1).map(p=>p.text).join('');
+    const lastTail=lastPiece.text.slice(0,-1);
+    const {notePart:tailNotePart,spec}=splitBodyOptions(lastTail);
+    const noteText=(firstBody+middleText+tailNotePart).replace(/\\\|/g,'|').trim();
+    if(!noteText||noteText.length>MAX_NOTE)return null;
+    const found={...spec,note:noteText};
     const rest=String(closeNode.textContent||'').slice(closeIdx+1);
     let nodes=null;
-    if(keepRich){
+    if(typeof doc?.createDocumentFragment==='function'){
       nodes=doc.createDocumentFragment();
-      const firstBody=pieces[0].text.slice(1);
-      if(firstBody)nodes.appendChild(doc.createTextNode(firstBody));
+      const headKeep=firstBody.replace(/^\s+/,'').replace(/\\\|/g,'|');
+      if(headKeep)nodes.appendChild(doc.createTextNode(headKeep));
       pieces[0].node.remove?.();
       for(let i=1;i<pieces.length-1;i++)nodes.appendChild(pieces[i].node);
-      const tailKeep=lastPiece.text.slice(0,lastPiece.text.length-trimEnd);
+      const tailKeep=tailNotePart.replace(/\\\|/g,'|').replace(/\s+$/,'');
       if(tailKeep)nodes.appendChild(doc.createTextNode(tailKeep));
       if(rest)closeNode.textContent=rest;
       else closeNode.remove?.();
@@ -3480,12 +3538,13 @@ class Annotations extends Component{
     return {found,nodes};
   }
   process(el,ctx){
-    const counts=new Map();
+    const counts=new Map(),metas=[];
     for(const mark of el.querySelectorAll('mark')){
       const consumed=this.consumeReadingAnnotation(mark,el.ownerDocument);
       if(!consumed)continue;
       const {found,nodes}=consumed;
-      for(const name of targetClasses(found,mark.textContent))mark.classList.add(name);
+      const targetText=readingNodeText(mark);
+      for(const name of targetClasses(found,targetText))mark.classList.add(name);
       tint(mark,found);
       const note=noteNode(el.ownerDocument,found);
       const holder=note.children[1];
@@ -3494,12 +3553,15 @@ class Annotations extends Component{
       if(ctx){
         textEl?.setAttribute?.('tabindex','0');
         textEl?.setAttribute?.('role','button');
-        const key=`${mark.textContent}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;
+        const key=`${targetText}\0${formatAnnotation(found)}`,ordinal=counts.get(key)||0;
         counts.set(key,ordinal+1);
-        this.noteMeta.set(note,{el,ctx,target:mark.textContent,spec:{...found},ordinal});
+        const meta={el,ctx,target:targetText,spec:{...found},ordinal,sectionIndex:metas.length,sectionTotal:0};
+        metas.push(meta);
+        this.noteMeta.set(note,meta);
       }
       mark.appendChild(note);
     }
+    for(const m of metas)m.sectionTotal=metas.length;
     scheduleClamp(el);
     this.scheduleMargin(el);
   }
@@ -3810,7 +3872,12 @@ class Annotations extends Component{
     const info=meta?.ctx?.getSectionInfo?.(meta.el),file=view?.file;
     const isFile=TFile?file instanceof TFile:Boolean(file?.path);
     if(!meta||!info||!isFile){new Notice('无法定位这条标注的源码，请在编辑视图中修改。');return;}
-    this.openModal(meta.spec,{
+    // Prefer the raw Markdown spec from info.text so inline code, math, emphasis and links survive editing.
+    const shownLines=String(info.text??'').split(/\r?\n/);
+    const sectionText=shownLines.slice(info.lineStart,info.lineEnd+1).join('\n');
+    const sourceHit=findSectionAnnotation(sectionText,meta.target,meta.spec,meta.ordinal,meta);
+    const initialSpec=sourceHit?{note:sourceHit.note,dir:sourceHit.dir,color:sourceHit.color,custom:sourceHit.custom,line:sourceHit.line,highlight:sourceHit.highlight}:meta.spec;
+    this.openModal(initialSpec,{
       title:'编辑标注',action:'保存',
       onRemove:()=>void this.rewriteReading(file,info,meta,''),
     },spec=>{
@@ -3826,7 +3893,7 @@ class Annotations extends Component{
         const {lines}=splitLines(data);
         const actual=lines.slice(info.lineStart,info.lineEnd+1).join('\n');
         if(actual!==expected)throw Error('笔记内容已变化，请稍后重试。');
-        const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement).split('\n');
+        const updated=replaceSectionAnnotation(actual,meta.target,meta.spec,meta.ordinal,replacement,meta).split('\n');
         return spliceLines(data,info.lineStart,info.lineEnd,updated);
       });
       return true;
@@ -3982,7 +4049,9 @@ const LINES=[
   {id:'wavy',label:'波浪'},{id:'spiral',label:'螺旋'},
 ];
 const DEFAULTS={dir:'se',color:'blue',custom:null,line:'double',highlight:true};
-const SPEC_KEYS=['note','dir','color','custom','line','highlight'];
+const STYLE_KEYS=['dir','color','custom','line','highlight'];
+const SPEC_KEYS=['note',...STYLE_KEYS];
+const sameStyle=(a,b)=>Boolean(a&&b)&&STYLE_KEYS.every(k=>a[k]===b[k]);
 const sameSpec=(a,b)=>Boolean(a&&b)&&SPEC_KEYS.every(k=>a[k]===b[k]);
 const HEX=/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const NO_HIGHLIGHT=['无高亮','不高亮'];
@@ -4001,6 +4070,10 @@ function option(word){
 }
 const HIGHLIGHT_EMOJI=/^(?:[\u{1F534}\u{1F7E0}\u{1F7E1}\u{1F7E2}\u{1F535}\u{1F7E3}\u26AB\u26AA\u{1F90E}\u{1FA77}\u{1F7E5}\u{1F7E7}\u{1F7E8}\u{1F7E9}\u{1F7E6}\u{1F7EA}\u2B1B\u2B1C]\uFE0F?\s*)/u;
 const INLINE_MATH=/(?<!\\)\$\$(?:\\.|[^$\\])+?(?<!\\)\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)(?<!\\)\$/g;
+const stripMathSyntax=s=>String(s||'')
+  .replace(/(?<!\\)\$\$((?:\\.|[^$\\])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)(?<!\\)\$/g,(_m,a,b)=>(a??b??'')
+    .replace(/\\([a-zA-Z]+|[\\`*_{}[\]()#+\-.!~|$])/g,'$1')
+    .replace(/[\^_{}\u2061-\u2064\s]+/g,''));
 const unescNote=s=>String(s||'').replace(/\\([\\`*_{}[\]()#+\-.!~|$])/g,'$1');
 const plainNote=s=>normalizeTargetForMatch(s).replace(/\\([a-zA-Z]+|[\\`*_{}[\]()#+\-.!~|$])/g,'$1').replace(/[\u2061-\u2064\s]+/g,'');
 const matchesSpec=(raw,rendered)=>Boolean(raw&&rendered)&&SPEC_KEYS.every(k=>k==='note'?(raw.note===rendered.note||unescNote(raw.note)===unescNote(rendered.note)||plainNote(raw.note)===plainNote(rendered.note)):raw[k]===rendered[k]);
@@ -4039,27 +4112,34 @@ function adaptReplacementForLine(line,replacement){
   if(!replacement||!replacement.includes('|')||!/^\s*(?:>\s*)*\|/.test(String(line||'')))return replacement;
   return replacement.replace(/(?<!\\)\|/g,'\\|');
 }
-// "note|options" (the text inside the braces) to a full annotation, or null.
-function parseBody(body){
-  let note=body,spec={...DEFAULTS};
-  const bar=body.lastIndexOf('|');
+// Split trailing "|options" off a plain text tail when every token after the last "|" is a valid option.
+function splitBodyOptions(body){
+  let notePart=String(body??''),spec={...DEFAULTS},hasOptions=false;
+  const bar=notePart.lastIndexOf('|');
   if(bar>=0){
-    const words=body.slice(bar+1).trim().split(/\s+/).filter(Boolean);
+    const words=notePart.slice(bar+1).trim().split(/\s+/).filter(Boolean);
     const options=words.map(option);
     if(words.length&&options.every(Boolean)){
-      note=body.slice(0,bar>0&&body[bar-1]==='\\'?bar-1:bar);
+      notePart=notePart.slice(0,bar>0&&notePart[bar-1]==='\\'?bar-1:bar);
       for(const o of options)Object.assign(spec,o);
+      hasOptions=true;
     }
   }
-  note=note.replace(/\\\|/g,'|').trim();
+  return {notePart,spec,hasOptions};
+}
+// "note|options" (the text inside the braces) to a full annotation, or null.
+function parseBody(body){
+  const {notePart,spec}=splitBodyOptions(body);
+  const note=notePart.replace(/\\\|/g,'|').trim();
   if(!note||note.length>MAX_NOTE)return null;
   return {...spec,note};
 }
 // Braces, with up to 80 characters of note and room for a few options.
 const BODY='[^{}\\n]{1,120}';
 const NOTE=new RegExp(`^\\{(${BODY})\\}`);
-// Allow single "=" inside ==target== (e.g. equations, query params) while rejecting "==".
-const HIGHLIGHT_OPEN=/==((?:[^=\n]|=(?!=))+)==(?=\{)/g;
+// Allow single "=" inside ==target== (e.g. equations, query params) while rejecting leading "="
+// (so back-to-back ==a====b=={note} anchors cleanly on "b") and rejecting "==".
+const HIGHLIGHT_OPEN=/==([^=\n](?:[^=\n]|=(?!=))*)==(?=\{)/g;
 
 // Reading view: the text that follows a rendered <mark>.
 function parseAnnotation(text) {
@@ -4143,11 +4223,17 @@ function noteTree(spec){
   return {tag:'span',text:'\u2060',cls:cls.join(' '),
     attrs:{title:'标注：'+spec.note},color:spec.color==='custom'?spec.custom:null,children};
 }
+function isEscaped(s,idx){
+  let slashes=0;
+  for(let k=idx-1;k>=0&&s[k]==='\\';k--)slashes++;
+  return slashes%2===1;
+}
 // CommonMark inline code spans: a run of N backticks closes only at the next run of exact length N.
+// Backslash-escaped backticks outside a code span remain literal text.
 function scanCodeSpans(s,onSpan){
   let i=0,out='';
   while(i<s.length){
-    if(s[i]!=='`'){out+=s[i++];continue;}
+    if(s[i]!=='`'||isEscaped(s,i)){out+=s[i++];continue;}
     let n=0;while(i+n<s.length&&s[i+n]==='`')n++;
     let j=i+n,found=-1;
     while(j<s.length){
@@ -4163,7 +4249,7 @@ function scanCodeSpans(s,onSpan){
 }
 // Mask inline code spans and Obsidian (%%...%%) / HTML (<!--...-->) comments in one left-to-right
 // pass, preserving character offsets: backticks inside active comments never swallow --> / %%,
-// and comment markers inside backtick code spans never open a comment.
+// comment markers inside backtick code spans never open a comment, and escaped \` stays literal.
 function maskLineCodeAndComments(line,state){
   let i=0,out='';
   while(i<line.length){
@@ -4177,7 +4263,7 @@ function maskLineCodeAndComments(line,state){
       if(end<0){out+=' '.repeat(line.length-i);break;}
       out+=' '.repeat(end+3-i);i=end+3;state.html=false;continue;
     }
-    if(line[i]==='`'){
+    if(line[i]==='`'&&!isEscaped(line,i)){
       let n=0;while(i+n<line.length&&line[i+n]==='`')n++;
       let j=i+n,found=-1;
       while(j<line.length){
@@ -4200,6 +4286,106 @@ function maskVerbatimInLine(line){
   return maskLineCodeAndComments(String(line||''),{obs:false,html:false})
     .replace(INLINE_MATH,m=>' '.repeat(m.length));
 }
+function stripBlockquote(raw){
+  let s=String(raw||''),depth=0;
+  while(true){
+    const m=/^[ \t]{0,3}>/.exec(s);
+    if(!m)break;
+    let cols=0;
+    for(let i=0;i<m[0].length-1;i++)cols+=s[i]==='\t'?(4-(cols%4)):1;
+    if(cols>=4)break;
+    depth++;
+    let rest=s.slice(m[0].length);
+    if(rest[0]===' ')rest=rest.slice(1);
+    else if(rest[0]==='\t')rest='   '+rest.slice(1);
+    s=rest;
+  }
+  return {depth,body:s};
+}
+function leadingIndent(s){
+  let cols=0,idx=0;
+  while(idx<s.length&&(s[idx]===' '||s[idx]==='\t')){
+    cols+=s[idx]==='\t'?(4-(cols%4)):1;
+    idx++;
+  }
+  return {cols,idx};
+}
+function listMarkerContentCols(body,indentCols,idx){
+  const m=/^(?:[-*+]|\d+[.)])([ \t]+)/.exec(body.slice(idx));
+  if(!m)return null;
+  let cols=indentCols+m[0].length-m[1].length;
+  for(const ch of m[1])cols+=ch==='\t'?(4-(cols%4)):1;
+  return cols;
+}
+function createBlockState(){
+  return {fence:null,mathBlock:null,inParagraph:false,listIndents:[],prevQuoteDepth:0,commentState:{obs:false,html:false}};
+}
+// Advance Markdown block/comment state by one line. Returns the equal-length masked line when
+// annotations are allowed on this line, or null when the line is inside verbatim block syntax.
+function stepBlockLine(state,raw){
+  const {depth:quoteDepth,body}=stripBlockquote(raw);
+  if(quoteDepth!==state.prevQuoteDepth){
+    state.inParagraph=false;
+    state.listIndents.length=0;
+    state.prevQuoteDepth=quoteDepth;
+  }
+  if(state.fence){
+    if(quoteDepth<state.fence.quotes){state.fence=null;}
+    else{
+      const {cols:indent,idx}=leadingIndent(body);
+      const base=state.listIndents.length?state.listIndents[state.listIndents.length-1]:0;
+      const tail=body.slice(idx);
+      let k=0;while(k<tail.length&&tail[k]===state.fence.char)k++;
+      if(indent-base<4&&k>=state.fence.len&&!tail.slice(k).trim()){state.fence=null;state.inParagraph=false;return null;}
+      return null;
+    }
+  }
+  if(state.mathBlock){
+    if(quoteDepth<state.mathBlock.quotes){state.mathBlock=null;}
+    else{
+      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
+      if(/(?<!\\)\$\$/.test(bodyNoCode)){state.mathBlock=null;state.inParagraph=false;}
+      return null;
+    }
+  }
+  if(!state.commentState.obs&&!state.commentState.html){
+    if(!body.trim()){state.inParagraph=false;return null;}
+    const {cols:indent,idx}=leadingIndent(body);
+    if(!state.inParagraph){
+      while(state.listIndents.length&&state.listIndents[state.listIndents.length-1]>indent)state.listIndents.pop();
+    }
+    const baseIndent=state.listIndents.length?state.listIndents[state.listIndents.length-1]:0;
+    const effIndent=indent-baseIndent;
+    // Indented code blocks take precedence over $$ math and fenced code openers.
+    if(!state.inParagraph&&effIndent>=4)return null;
+    const rest=body.slice(idx);
+    if(effIndent<4&&rest.startsWith('$$')){
+      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
+      const dollarPairs=(bodyNoCode.match(/(?<!\\)\$\$/g)||[]).length;
+      if(dollarPairs%2===1){state.mathBlock={quotes:quoteDepth};state.inParagraph=false;return null;}
+    }
+    if(effIndent<4){
+      const open=/^(`{3,}|~{3,})(.*)$/.exec(rest);
+      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){
+        state.fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};
+        state.inParagraph=false;
+        return null;
+      }
+    }
+    const markerCols=listMarkerContentCols(body,indent,idx);
+    if(markerCols!==null){
+      while(state.listIndents.length&&state.listIndents[state.listIndents.length-1]>indent)state.listIndents.pop();
+      state.listIndents.push(markerCols);
+      state.inParagraph=true;
+    }else if(/^(?:#{1,6}(?:\s|$)|\||(?:[-*_]\s*){3,}$)/.test(rest)){
+      state.inParagraph=false;
+    }else{
+      state.inParagraph=true;
+    }
+  }
+  return maskLineCodeAndComments(raw,state.commentState)
+    .replace(INLINE_MATH,m=>' '.repeat(m.length));
+}
 // Scan a Markdown document (or section), skipping YAML front matter, fenced & 4-space indented code
 // (including inside blockquotes/callouts), $$ math blocks (standalone or with opening content),
 // and single/multi-line Obsidian & HTML comments.
@@ -4211,46 +4397,48 @@ function collectNoteAnnotations(markdown,{allowFrontMatter=true}={}){
     starts.push(offset);
     offset+=line.length+(source[offset+line.length]==='\r'?2:1);
   }
-  let i=0,fence=null,mathBlock=false,inParagraph=false,inList=false,prevQuoteDepth=0;
-  const commentState={obs:false,html:false};
+  let i=0;
+  const state=createBlockState();
   if(allowFrontMatter&&rawLines[0]?.trim()==='---'){
     let end=1;while(end<rawLines.length&&!/^(?:---|\.\.\.)\s*$/.test(rawLines[end]))end++;
     if(end<rawLines.length)i=end+1;
   }
   for(;i<rawLines.length;i++){
     const raw=rawLines[i],lineStart=starts[i];
-    const quotePrefix=/^(?:\s*>)*/.exec(raw)[0],quoteDepth=(quotePrefix.match(/>/g)||[]).length;
-    const body=raw.slice(quotePrefix.length);
-    if(quoteDepth!==prevQuoteDepth){inParagraph=false;inList=false;prevQuoteDepth=quoteDepth;}
-    if(fence){
-      if(quoteDepth<fence.quotes){fence=null;}
-      else if(new RegExp(`^\\s*${fence.char}{${fence.len},}\\s*$`).test(body)){fence=null;inParagraph=false;continue;}
-      else continue;
-    }
-    if(!commentState.obs&&!commentState.html){
-      const bodyNoCode=scanCodeSpans(body,full=>' '.repeat(full.length));
-      const dollarPairs=(bodyNoCode.match(/(?<!\\)\$\$/g)||[]).length;
-      if(mathBlock){
-        if(dollarPairs>0){mathBlock=false;inParagraph=false;}
-        continue;
-      }
-      if(/^\s*\$\$/.test(body)&&dollarPairs%2===1){mathBlock=true;inParagraph=false;continue;}
-      if(!inParagraph&&!inList&&/^(?: {4,}|\t)/.test(body)&&body.trim())continue;
-      const open=/^\s*(`{3,}|~{3,})(.*)$/.exec(body);
-      if(open&&!(open[1][0]==='`'&&open[2].includes('`'))){fence={char:open[1][0],len:open[1].length,quotes:quoteDepth};inParagraph=false;continue;}
-    }
-    if(mathBlock)continue;
-    if(!body.trim()){inParagraph=false;inList=false;continue;}
-    if(/^\s*(?:[-*+]|\d+[.)])\s/.test(body)){inList=true;inParagraph=true;}
-    else if(/^\s*(?:#{1,6}(?:\s|$)|\||(?:[-*_]\s*){3,}$)/.test(body)){inParagraph=false;inList=false;}
-    else{if(!/^\s/.test(body))inList=false;inParagraph=true;}
-    const masked=maskLineCodeAndComments(raw,commentState)
-      .replace(INLINE_MATH,m=>' '.repeat(m.length));
+    const masked=stepBlockLine(state,raw);
+    if(masked===null)continue;
     for(const a of findAnnotations(masked,0,raw)){
       out.push({...a,lineIndex:i,docFrom:lineStart+a.markFrom,docTo:lineStart+a.to,target:raw.slice(a.targetFrom,a.targetTo)});
     }
   }
   return out;
+}
+// Scan visible line ranges of a CodeMirror document using the same block/comment state machine as
+// collectNoteAnnotations, so multi-line %% / <!-- comments and fences stay exact across viewport edges.
+function collectDocRangeAnnotations(doc,ranges){
+  if(!doc||!ranges?.length)return [];
+  const lineSpans=[];
+  let maxLine=0;
+  for(const {from,to} of ranges){
+    const a=doc.lineAt(from).number,b=doc.lineAt(to).number;
+    lineSpans.push([a,b]);
+    if(b>maxLine)maxLine=b;
+  }
+  let startLine=1;
+  if(doc.lines>=2&&doc.line(1).text.trim()==='---'){
+    for(let n=2;n<=doc.lines;n++){
+      if(/^(?:---|\.\.\.)\s*$/.test(doc.line(n).text)){startLine=n+1;break;}
+    }
+  }
+  const state=createBlockState(),seen=new Map();
+  for(let n=startLine;n<=maxLine&&n<=doc.lines;n++){
+    const lineObj=doc.line(n),raw=lineObj.text;
+    const masked=stepBlockLine(state,raw);
+    if(masked===null)continue;
+    if(!lineSpans.some(([a,b])=>n>=a&&n<=b))continue;
+    for(const a of findAnnotations(masked,lineObj.from,raw))seen.set(a.from,a);
+  }
+  return [...seen.values()].sort((x,y)=>x.markFrom-y.markFrom);
 }
 // Strip inline Markdown formatting so Reading View's mark.textContent matches source targets.
 function plainTarget(raw){
@@ -4289,10 +4477,7 @@ function plainTarget(raw){
     .replace(/\u0001(\d+)\u0001/g,(_m,i)=>escapes[Number(i)]??'')
     .replace(/\u0000(\d+)\u0000/g,(_m,i)=>codes[Number(i)]??'');
 }
-const normalizeTargetForMatch=s=>plainTarget(s)
-  .replace(HIGHLIGHT_EMOJI,'')
-  .replace(/(?<!\\)\$\$((?:\\.|[^$\\])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)(?<!\\)\$/g,(_m,a,b)=>a??b??'')
-  .normalize('NFKC');
+const normalizeTargetForMatch=s=>stripMathSyntax(plainTarget(s).replace(HIGHLIGHT_EMOJI,'')).normalize('NFKC');
 const matchesTarget=(rawTarget,target)=>rawTarget===target||plainTarget(rawTarget)===target||normalizeTargetForMatch(rawTarget)===normalizeTargetForMatch(target);
 
 // Locate one annotation inside a full Markdown document by matching its recorded target/spec.
@@ -4321,12 +4506,25 @@ function replaceNoteAnnotation(markdown,ref,replacement){
   const adapted=adaptReplacementForLine(line,replacement);
   return source.slice(0,braceStart)+adapted+source.slice(docTo);
 }
+// Locate one annotation inside a Markdown section, matching rendered target/spec first and falling
+// back to exact section order when MathJax macros (e.g. \alpha -> α) or rich inline nodes differ from source.
+function findSectionAnnotation(sectionText,target,oldSpec,ordinal,hint=null){
+  const allHits=collectNoteAnnotations(sectionText,{allowFrontMatter:false});
+  const hits=allHits.filter(a=>matchesTarget(a.target,target)&&matchesSpec(a,oldSpec));
+  const exact=hits[ordinal]??(hits.length===1?hits[0]:null);
+  if(exact)return exact;
+  if(hint&&Number.isInteger(hint.sectionIndex)&&hint.sectionTotal===allHits.length&&hint.sectionIndex>=0&&hint.sectionIndex<allHits.length){
+    const cand=allHits[hint.sectionIndex];
+    if(cand&&sameStyle(cand,oldSpec)&&(matchesTarget(cand.target,target)||cand.target.includes('$')))return cand;
+  }
+  const styleHits=allHits.filter(a=>sameStyle(a,oldSpec)&&(matchesTarget(a.target,target)||a.target.includes('$'))&&(matchesSpec(a,oldSpec)||a.note.includes('$')));
+  if(styleHits.length===1)return styleHits[0];
+  return null;
+}
 // Rewrite or remove one annotation inside a Markdown section after verifying target and spec match.
-function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement){
+function replaceSectionAnnotation(sectionText,target,oldSpec,ordinal,replacement,hint=null){
   const {lines,eols,defaultEol}=splitLines(sectionText);
-  const hits=collectNoteAnnotations(lines.join('\n'),{allowFrontMatter:false})
-    .filter(a=>matchesTarget(a.target,target)&&matchesSpec(a,oldSpec));
-  const hit=hits[ordinal]??(hits.length===1?hits[0]:null);
+  const hit=findSectionAnnotation(lines.join('\n'),target,oldSpec,ordinal,hint);
   if(!hit)throw Error('笔记内容已变化，请稍后重试。');
   const line=lines[hit.lineIndex];
   const adapted=adaptReplacementForLine(line,replacement);
@@ -4508,7 +4706,7 @@ function formatAnnotationSummary(title,items){
   });
   return `${heading}\n\n${rows.join('\n')}`;
 }
-module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,plainTarget,matchesTarget,matchesSpec,splitLines,joinLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
+module.exports={parseAnnotation,findAnnotations,formatAnnotation,parseBody,splitBodyOptions,targetClasses,noteLines,noteTree,maskVerbatimInLine,collectNoteAnnotations,collectDocRangeAnnotations,plainTarget,matchesTarget,matchesSpec,splitLines,joinLines,spliceLines,adaptReplacementForLine,findNoteAnnotationMatch,replaceNoteAnnotation,findSectionAnnotation,replaceSectionAnnotation,findAdjacentAnnotation,findClosestVisibleIndex,chooseMarginSide,distributeMarginNotes,buildMarginConnector,formatAnnotationSummary,sameStyle,sameSpec,DIRECTIONS,COLORS,LINES,DEFAULTS,MAX_NOTE,KEEP};
 
 },
 "features/annotation-center.js":(module,exports,__awRequire)=>{
@@ -5600,7 +5798,7 @@ class Library extends Component{
     if(this.timer||!this.views().length)return;
     this.timer=window.setTimeout(()=>{this.timer=0;for(const v of this.views())v.refreshWhenShown();},300);
   }
-  refreshNow(){this.cache=null;for(const v of this.views())v.refresh();}
+  refreshNow(){window.clearTimeout(this.timer);this.timer=0;this.cache=null;for(const v of this.views())v.refresh();}
   items(){
     if(!this.cache){
       this.links??=L.references(this.app.metadataCache.resolvedLinks);
@@ -5662,8 +5860,8 @@ class Library extends Component{
       img.onload=done;img.onerror=done;img.src=this.app.vault.getResourcePath(file);
     }
   }
-  setRating(path,n){L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();}
-  setTags(path,tags){L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();}
+  setRating(path,n){if(!this.file(path))return false;L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();return true;}
+  setTags(path,tags){if(!this.file(path))return false;L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();return true;}
   editableMarkdownLeaf(){
     const leaves=this.app.workspace.getLeavesOfType?.('markdown');
     const alive=leaf=>!Array.isArray(leaves)||leaves.includes(leaf);
@@ -6205,10 +6403,12 @@ class LibraryView extends ItemView{
   }
   editTags(path,after){
     const item=this.library.items().find(i=>i.path===path);if(!item)return;
-    new TagsModal(this.app,{name:item.name+'.'+item.ext,tags:item.tags,known:L.tagCounts(this.library.items()).map(t=>t.tag)},tags=>{
-      this.library.setTags(path,tags);
-      after?.();
-    }).open();
+    let targetPath=path;
+    const modal=new TagsModal(this.app,{name:item.name+'.'+item.ext,tags:item.tags,known:L.tagCounts(this.library.items()).map(t=>t.tag),path:targetPath},tags=>{
+      if(this.library.setTags(targetPath,tags))after?.();
+    });
+    modal.onPathChange=next=>{targetPath=next;};
+    modal.open();
   }
 }
 
@@ -6238,16 +6438,28 @@ class ImagePreviewModal extends Modal{
     this.path=pool[next].path;this.zoomed=false;
     this.render();
   }
+  syncPool(){
+    this.library.cache=null;
+    if(typeof this.library.refreshNow==='function')this.library.refreshNow();
+    if(typeof this.view.refresh==='function'&&!this.library.views?.().includes?.(this.view))this.view.refresh();
+  }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
     this.modalEl?.classList?.add?.('aw-lib-modal','aw-lib-lightbox-modal');
     el.addClass('aw-lib-modal');el.addClass('aw-lib-lightbox');
     if(typeof this.app?.vault?.on==='function'){
       this.vaultRefs.push(
-        this.app.vault.on('delete',file=>{if(file?.path===this.path)this.close();}),
+        this.app.vault.on('delete',file=>{
+          if(!file?.path)return;
+          if(file.path===this.path||this.path.startsWith(file.path+'/'))this.close();
+          else{this.syncPool();this.render();}
+        }),
         this.app.vault.on('rename',(file,oldPath)=>{
-          if(oldPath!==this.path)return;
-          this.path=file.path;this.render();
+          if(!file?.path||!oldPath)return;
+          const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
+          if(next)this.path=next;
+          this.syncPool();
+          if(next||this.view.list?.some?.(i=>i.path===file.path))this.render();
         }),
       );
     }
@@ -6396,14 +6608,29 @@ class ImagePreviewModal extends Modal{
 }
 
 class TagsModal extends Modal{
-  constructor(app,{name,tags,known},submit){super(app);this.name=name;this.tags=tags;this.known=known;this.submit=submit;}
+  constructor(app,{name,tags,known,path=''},submit){super(app);this.name=name;this.tags=tags;this.known=known;this.path=path;this.submit=submit;this.vaultRefs=[];}
   onOpen(){
     const el=this.contentEl;el.addClass('aw-lib-modal');this.setTitle('编辑标签');
     let input;
-    new Setting(el).setName(this.name).addText(t=>{
+    const field=new Setting(el).setName(this.name).addText(t=>{
       input=t.inputEl;t.setValue(this.tags.join(' ')).setPlaceholder('封面 配色 灵感');
       t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done(input.value);}});
     });
+    if(this.path&&typeof this.app?.vault?.on==='function'){
+      this.vaultRefs.push(
+        this.app.vault.on('delete',file=>{
+          if(file?.path&&(file.path===this.path||this.path.startsWith(file.path+'/')))this.close();
+        }),
+        this.app.vault.on('rename',(file,oldPath)=>{
+          if(!file?.path||!oldPath)return;
+          const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
+          if(!next)return;
+          this.path=next;this.name=next.split('/').pop();
+          this.onPathChange?.(next);
+          if(typeof field.setName==='function')field.setName(this.name);
+        }),
+      );
+    }
     const others=this.known.filter(t=>!this.tags.includes(t));
     if(others.length){
       const box=el.createDiv({cls:'aw-lib-tags aw-lib-known'});
@@ -6416,7 +6643,11 @@ class TagsModal extends Modal{
     window.setTimeout(()=>input?.focus(),0);
   }
   done(text){this.submit(L.parseTags(text));this.close();}
-  onClose(){this.contentEl.empty();}
+  onClose(){
+    for(const ref of this.vaultRefs||[])this.app?.vault?.offref?.(ref);
+    this.vaultRefs=[];
+    this.contentEl.empty();
+  }
 }
 
 module.exports={Library,LibraryView,ImagePreviewModal,TagsModal,sampleImageColors,extractImageFiles,cleanFilter,VIEW};
@@ -6440,6 +6671,7 @@ const TABLE=/^[ \t]*\|?[^\n]*\|[^\n]*\r?\n[ \t]*(?:\|[ \t]*:?-+:?[ \t]*\||\|?[ \
 const LEAD=/^(?:\s|<meta\b[^>]*>|<\/?(?:html|head|body)\b[^>]*>|<!--[\s\S]*?-->)*/i;
 const OUTER=/^<div\b[^>]*?\sstyle\s*=\s*(["'])((?:(?!\1)[\s\S])*)\1/i;
 const PRE=/(?:^|;)\s*white-space\s*:\s*pre\s*(?:;|$)/i;
+const SINGLE_URL=/^(?:https?:\/\/|mailto:|obsidian:\/\/)[^\s<>]+$/i;
 function fromCodeEditor(html){
   const outer=OUTER.exec(html.replace(LEAD,''));
   return !!outer&&PRE.test(outer[2]);
@@ -6457,11 +6689,17 @@ class MarkdownPaste extends Component{
   onload(){this.registerEvent(this.app.workspace.on('editor-paste',(evt,editor)=>this.paste(evt,editor)));}
   paste(evt,editor){
     if(evt.defaultPrevented||!this.plugin.data?.settings?.pasteSource)return;
+    // When Obsidian's own "Auto convert HTML" is off, Obsidian already pastes plain text and
+    // preserves native behaviours like wrapping a selected label with a pasted URL.
+    if(this.app?.vault?.getConfig?.('autoConvertHtml')===false)return;
     const data=evt.clipboardData;
     // Files (pasted images) and Obsidian's own Markdown flavour keep their usual handling.
     if(!data||data.files?.length||data.getData('text/markdown'))return;
     const text=sourceText(data.getData('text/html'),data.getData('text/plain'));
     if(text==null)return;
+    // Preserve Obsidian's native URL-over-selection link wrapping ([selection](url)).
+    const hasSelection=typeof editor.somethingSelected==='function'?editor.somethingSelected():Boolean(editor.getSelection?.());
+    if(hasSelection&&SINGLE_URL.test(text.trim()))return;
     evt.preventDefault();
     // Marked as a paste, like Obsidian's own: counted as writing, and its own undo step.
     editor.replaceSelection(text,'input.paste');

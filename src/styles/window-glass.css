@@ -27,7 +27,6 @@
     --ds-inset-bg: rgba(34,28,18,.045);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .048 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
     --ds-glass-grain-opacity: .75;
-    --divider-color: transparent;
   }
   body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .45;}
   body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1;}
@@ -78,7 +77,7 @@
     --workspace-background-translucent: rgba(255,255,255,.005);
     --titlebar-background: transparent;
     --titlebar-background-focused: transparent;
-    --divider-color: transparent;
+    --divider-color: var(--aw-trans-line);
     background: transparent !important;
   }
   body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
@@ -192,6 +191,17 @@
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+  /* Graph view floating controls: translucent control card over transparent canvas, transparent when collapsed. */
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls:not(.is-close) {
+    background: color-mix(in srgb, var(--ds-paper) 84%, transparent) !important;
+    border: 1px solid var(--aw-trans-edge) !important;
+    box-shadow: inset 0 1px 0 var(--aw-trans-rim), var(--ds-elev-2) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls.is-close {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
 
   /* Popout windows remain 100% opaque so detached panes and settings never flash black. */
   html:has(body:is(.is-popout-window,.is-popout-modal)) {
@@ -225,6 +235,9 @@
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.workspace-sidedock-vault-profile) {
     background: var(--ds-bg) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls:not(.is-close) {
+    background: var(--ds-paper) !important;
   }
 }
 @media (forced-colors:active) {

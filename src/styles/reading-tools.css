@@ -9,7 +9,7 @@ body:is(.theme-light,.theme-dark) .aw-has-ruler :is(.cm-scroller,.markdown-previ
 body:is(.theme-light,.theme-dark) .aw-ruler {
   display: block;
   position: absolute;
-  z-index: 4;
+  z-index: 12;
   top: 16px;
   bottom: 20px;
   right: 10px;
@@ -24,7 +24,7 @@ body:is(.theme-light,.theme-dark) .aw-ruler {
   transition: opacity 160ms ease;
 }
 body:is(.theme-light,.theme-dark) .aw-ruler.has-ticks {background: none;}
-body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;}
+body:is(.theme-light,.theme-dark) .aw-ruler:hover,body:is(.theme-light,.theme-dark) .aw-ruler.is-dragging {opacity: 1;z-index: 110;}
 body:is(.theme-light,.theme-dark) .aw-ruler.is-idle {display: none;}
 
 /* Discrete 2D wave ticks (strictly 2D translateX, no will-change or 3D layers). */

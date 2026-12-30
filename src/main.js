@@ -180,8 +180,12 @@ class WorkbenchPlugin extends Plugin {
   }
   trackUpdate(update) {
     if(!update.docChanged || !this.data.settings.tracking || this.stopped)return;
-    const file=update.state.field(editorInfoField,false)?.file;
+    const info=update.state.field(editorInfoField,false),file=info?.file;
     if(!(file instanceof TFile)||file.extension!=='md'||Core.isExcluded(file.path,this.data.settings.excludedFolders))return;
+    // Ignore embedded CodeMirror sub-editors (such as Live Preview table cells) that share
+    // editorInfoField with the parent note; Obsidian syncs their edits to info.editor.cm.
+    if(info.editor?.cm&&update.view&&info.editor.cm!==update.view)return;
+    if(update.view?.dom?.closest?.('.cm-table-widget'))return;
     const date=Core.dayKey(); this.cleanRecords(date);
     let active=false;
     for(const tr of update.transactions) {

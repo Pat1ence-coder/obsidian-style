@@ -209,7 +209,7 @@ body:is(.theme-light,.theme-dark) {
   --status-bar-border-color: var(--ds-border);
   --status-bar-border-width: 1px;
   --status-bar-text-color: var(--ds-muted);
-  --divider-color: transparent;
+  --divider-color: var(--ds-border);
   --divider-color-hover: var(--ds-rule);
   --nav-item-color: var(--ds-muted);
   --nav-item-color-hover: var(--ds-heading);
@@ -239,9 +239,10 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace .workspace-ribbon:is(.mod-left,.mod-primary):not(.is-collapsed) {border: 0;border-right-color: transparent;box-shadow: none;}
 .workspace-sidedock-vault-profile,
 body:not(.is-mobile) .workspace .workspace-split.mod-sidedock .workspace-sidedock-vault-profile {background-color: transparent;border-top: 0;}
-/* Split resize handles act as drag affordances only; at rest there is no vertical line. */
-.workspace-leaf-resize-handle {border-color: transparent;}
-.workspace-leaf-resize-handle:is(:hover,:active) {border-color: var(--ds-rule);}
+/* Split resize handles act as drag affordances only; at rest there is no vertical line,
+   while keeping global --divider-color visible for PDF sidebars and modal splits. */
+.workspace-leaf-resize-handle {--divider-color: transparent;border-color: transparent;}
+.workspace-leaf-resize-handle:is(:hover,:active) {--divider-color: var(--ds-rule);border-color: var(--ds-rule);}
 /* Sidebars and root note share the window sheet without card frames, gutters or shadows. */
 .workspace .workspace-split.mod-sidedock,
 .workspace .workspace-split.mod-sidedock > .workspace-tabs,
@@ -364,9 +365,13 @@ body:is(.theme-light,.theme-dark) {
 body:is(.theme-light,.theme-dark):not(.mod-rtl) {--nav-item-padding: 6px 12px 6px 22px;}
 body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px;}
 
-/* Icon buttons: quiet neutral wash on hover without clobbering warning, active, CTA or disabled colors. */
-.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
-.clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover svg {color: inherit;}
+/* Icon buttons: quiet neutral wash on hover without clobbering warning, active, CTA, disabled
+   or property link icons, and scoped to hover-capable pointers so touch devices never stick. */
+@media (hover: hover) {
+  .clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover {background-color: var(--ds-surface-hover);color: var(--ds-heading);}
+  .clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover svg {color: inherit;}
+  .metadata-property-value .clickable-icon:not(.is-active,.mod-warning,.mod-cta,.metadata-property-warning-icon,[aria-disabled="true"],:disabled):hover {background-color: transparent;}
+}
 
 /* Left icon rail: compact, unframed tiles. */
 .workspace-ribbon:is(.mod-left,.mod-primary) .side-dock-ribbon-action {width: 32px;height: 32px;padding: 0;border-radius: 8px;}
@@ -390,7 +395,7 @@ body.mod-rtl:is(.theme-light,.theme-dark) {--nav-item-padding: 6px 22px 6px 12px
 .nav-files-container .nav-folder-title .collapse-icon {color: var(--ds-faint);}
 .nav-files-container .nav-file-title {transition: background-color 120ms ease, color 120ms ease;box-shadow: none;}
 .nav-files-container .nav-file-title.is-active {background: var(--ds-accent-soft);color: var(--ds-heading);box-shadow: none;}
-.nav-files-container .nav-file-title :is(.nav-file-tag,.tree-item-flair) {color: var(--ds-muted);background: transparent;}
+.nav-files-container .nav-file-title:not(.is-being-dragged) :is(.nav-file-tag,.tree-item-flair) {color: var(--ds-muted);background: transparent;}
 
 /* Explorer toolbar and search: quiet buttons and a flush hairline search field. */
 .nav-header .nav-action-button {width: 28px;height: 28px;padding: 0;border-radius: 8px;}
@@ -419,32 +424,50 @@ button.mod-cta {
   box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);
 }
 button.mod-cta:hover {background: var(--ds-accent-hover);}
-button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible,button.mod-cta:focus-visible {outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+button:not(.mod-cta,.mod-warning,.clickable-icon):focus-visible {box-shadow: none;outline: 2px solid var(--ds-accent);outline-offset: 2px;}
+button.mod-cta:focus-visible {box-shadow: inset 0 1px 0 rgba(255,255,255,.2), var(--ds-elev-1);outline: 2px solid var(--ds-accent);outline-offset: 2px;}
 
 /* Dark Mode: core Obsidian controls filled with light --interactive-accent use dark --ds-on-accent (6.22:1),
    while keeping --text-on-accent: #fff intact for dark-canvas labels. */
+body.theme-dark {
+  --table-drag-handle-color-active: var(--ds-on-accent);
+}
 body.theme-dark :is(
   .tag-pane-tag.is-active,
   .tag-pane-tag.is-active .tree-item-flair,
+  .tag-pane-tag.is-active .collapse-icon,
+  .tag-pane-tag.is-active .collapse-icon svg,
   .setting-group-filter.is-active,
   .setting-group-filter.is-active:hover,
   .setting-hotkey.mod-active,
   .setting-item-control.mod-hotkey input:focus,
   .modal-sidebar-list-item.is-active,
   .modal-sidebar-list-item.is-active .u-muted,
+  .modal-sidebar-list-item.is-active .collapse-icon,
+  .modal-sidebar-list-item.is-active .collapse-icon svg,
   .flair.mod-pop,
   .tree-item-self.is-being-dragged,
+  .tree-item-self.is-being-dragged :is(.nav-file-tag,.tree-item-flair,.tree-item-icon,.collapse-icon,.collapse-icon svg),
+  .nav-files-container .nav-file-title.is-being-dragged :is(.nav-file-tag,.tree-item-flair),
   .table-col-drag-ghost,
   .table-row-drag-handle:active,
   .table-col-drag-handle:active,
   .cm-animate-fat-cursor
-) {color: var(--ds-on-accent);}
+) {
+  color: var(--ds-on-accent);
+  --icon-color: var(--ds-on-accent);
+  --collapse-icon-color: var(--ds-on-accent);
+  --collapse-icon-color-collapsed: var(--ds-on-accent);
+  --nav-collapse-icon-color: var(--ds-on-accent);
+  --nav-collapse-icon-color-collapsed: var(--ds-on-accent);
+}
 
 /* macOS Settings dropdowns use a transparent borderless label with a pill chevron;
-   suppress the global --input-shadow and soften the chevron background on macOS Settings. */
+   suppress the global --input-shadow at rest/hover while preserving keyboard :focus-visible rings. */
 body.mod-macos:not(.is-mobile) .modal.mod-settings {--dropdown-icon-background: var(--ds-surface-hover);}
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown,
-body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover {box-shadow: none;}
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:not(:focus-visible),
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:hover:not(:focus-visible) {box-shadow: none;}
+body.mod-macos:not(.is-mobile) .modal.mod-settings select.dropdown:focus-visible {box-shadow: 0 0 0 2px var(--ds-accent);}
 
 @media (forced-colors: active) {
   button.mod-cta,
@@ -492,6 +515,8 @@ body {
   --link-decoration-thickness: 1px;
   --link-unresolved-color: color-mix(in srgb, var(--ds-warm) 55%, var(--ds-muted));
   --link-unresolved-opacity: 1;
+  --link-unresolved-decoration-style: dashed;
+  --link-unresolved-decoration-color: rgba(var(--ds-tone-amber),.42);
   --list-marker-color: rgba(var(--ds-tone-amber),.72);
   --list-marker-color-hover: var(--ds-warm);
   --list-marker-color-collapsed: var(--ds-warm);
@@ -524,8 +549,8 @@ body:not(.is-ios) .markdown-rendered :is(p,li,blockquote,td,.callout-content):no
 .markdown-rendered li > :is(ul,ol) {margin-block: .25em 0;}
 .markdown-rendered strong {font-family: inherit;font-weight: var(--bold-weight);color: var(--bold-color);}
 :is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline) {text-decoration-color: rgba(var(--ds-tone-amber),.36);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) a.internal-link.is-unresolved {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
-:is(.markdown-rendered,.markdown-source-view) :is(a.internal-link,a.external-link,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
+body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.is-unresolved .cm-underline) {text-decoration: underline dashed rgba(var(--ds-tone-amber),.42);text-underline-offset: 3px;}
+body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(a.internal-link,a.external-link,.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.cm-hmd-internal-link .cm-underline,.cm-link .cm-underline):hover {text-decoration-color: currentColor;}
 .markdown-rendered mark {border-radius: 3px;padding: 0 .12em;color: inherit;}
 .markdown-rendered .footnotes {font-size: var(--ds-caption-size);color: var(--ds-muted);}
 /* Width is explicit even if Obsidian's readable-line-length preference is off. */
@@ -653,10 +678,13 @@ body .markdown-source-view.mod-cm6.wideTable .cm-table-widget .table-wrapper {mi
 .markdown-rendered pre {font-family:var(--ds-font-mono);font-size:var(--ds-code-size);line-height:var(--ds-code-leading);border:1px solid var(--ds-border);border-radius:var(--ds-radius-content);padding:16px 18px;background:linear-gradient(180deg,rgba(var(--ds-tone-accent),.035),rgba(var(--ds-tone-accent),0) 60%),var(--ds-code-bg);box-shadow:inset 0 1px 0 rgba(255,255,255,.6);}
 .markdown-rendered pre code {font-size:inherit;font-family:inherit;line-height:inherit;padding:0;background:transparent;border:0;}
 .markdown-rendered :not(pre) > code {font-family:var(--ds-font-mono);font-size:.875em;border-radius:5px;padding:.08em .35em;background:rgba(var(--ds-tone-accent),.075);color:color-mix(in srgb,rgb(var(--ds-tone-accent)) 78%,var(--ds-text));box-shadow:inset 0 0 0 1px rgba(var(--ds-tone-accent),.1);}
-.markdown-rendered hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);margin:1.8em 0;}
+.markdown-rendered hr,
+.markdown-source-view.mod-cm6 .hr.cm-line hr {height:1px;border:0;background:linear-gradient(90deg,transparent,rgba(var(--ds-tone-accent),.35) 30%,rgba(var(--ds-tone-3),.3) 70%,transparent);}
+.markdown-rendered hr {margin:1.8em 0;}
 :where(.bases-query-container,.drag-reorder-ghost) .filter-row > .filter-group {border-width:1px;}
 @media (forced-colors:active) {
-  .markdown-rendered hr {height:0;border-top:1px solid GrayText;background:none;}
+  .markdown-rendered hr,
+  .markdown-source-view.mod-cm6 .hr.cm-line hr {height:0;border-top:1px solid GrayText;background:none;}
 }
 /* Do not change math fonts; CHTML glyph metrics and baselines stay native. */
 :is(.markdown-rendered,.markdown-source-view) .math-block {min-width:0;max-width:100%;}
@@ -899,7 +927,7 @@ body.aw-caption-large {--ds-caption-size: calc(var(--ds-body-size) * .875);}
   background-position: -1px -1px;
 }
 body.theme-dark :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"] {background-color: rgba(255,255,255,.025);box-shadow: none;}
-.callout[data-callout="diagram"] > .callout-title {color: var(--ds-faint);font-family: var(--ds-font-mono);font-size: 11px;letter-spacing: .14em;text-transform: uppercase;}
+.callout[data-callout="diagram"] > .callout-title {color: var(--ds-muted);font-family: var(--ds-font-mono);font-size: 11px;letter-spacing: .14em;text-transform: uppercase;}
 .callout[data-callout="diagram"] > .callout-title > .callout-icon {display: none;}
 .callout[data-callout="diagram"] .callout-title-inner {font-weight: 500;}
 .callout[data-callout="diagram"] > .callout-content {padding-top: 14px;}
@@ -933,18 +961,29 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
 .callout[data-callout="diagram"] > .callout-content > ul > li:nth-child(4n+4) {--aw-c: var(--ds-tone-2);}
 .callout[data-callout="diagram"] > .callout-content > ul > li::before {content: "";display: block;width: 7px;height: 7px;margin-bottom: 10px;border-radius: 50%;background: rgb(var(--aw-c));}
 .callout[data-callout="diagram"] > .callout-content > ul > li > :is(.list-bullet,.list-collapse-indicator) {display: none;}
-.callout[data-callout="diagram"] > .callout-content > ul > li strong {display: block;margin-bottom: 4px;color: var(--ds-heading);font-size: 15px;font-weight: 650;}
-.callout[data-callout="diagram"] > .callout-content > ul > li code {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-faint);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
+.callout[data-callout="diagram"] > .callout-content > ul > li > p {margin: 0;}
+.callout[data-callout="diagram"] > .callout-content > ul > li > strong:first-of-type,
+.callout[data-callout="diagram"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: block;margin-bottom: 4px;color: var(--ds-heading);font-size: 15px;font-weight: 650;}
+.callout[data-callout="diagram"] > .callout-content > ul > li > code:last-child,
+.callout[data-callout="diagram"] > .callout-content > ul > li > p:last-of-type > code:last-child {display: block;margin-top: 8px;padding: 0;border-radius: 0;background: none;box-shadow: none;color: var(--ds-muted);font-size: 10px;letter-spacing: .12em;text-transform: uppercase;}
 .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul {flex-direction: column;align-items: stretch;gap: 8px;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {display: flex;align-items: center;gap: 18px;flex: none;max-width: none;padding: 12px 18px;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {margin: 0;flex-shrink: 0;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li strong {display: inline;min-width: 7em;margin: 0;font-family: var(--ds-font-mono);font-size: 13px;letter-spacing: .08em;}
-.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li code {display: inline;margin: 0;margin-inline-start: auto;flex-shrink: 0;white-space: nowrap;}
+/* Rows layout uses flow-root instead of flex so inline formatting (*em*, [[links]], **bold**)
+   flows naturally as one sentence instead of splitting into 18px-gapped flex columns. */
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {position: relative;display: flow-root;flex: none;max-width: none;padding-block: 12px;padding-inline: 38px 18px;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {position: absolute;inset-inline-start: 16px;top: 19px;margin: 0;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {display: inline-block;min-width: 7em;margin: 0;margin-inline-end: 14px;font-family: var(--ds-font-mono);font-size: 13px;letter-spacing: .08em;}
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
+.callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: inline-end;display: inline;margin: 2px 0 0;margin-inline-start: 14px;white-space: nowrap;}
 @container (max-width: 440px) {
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {flex-wrap: wrap;align-items: baseline;gap: 6px 12px;padding: 12px 14px;}
-  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li strong {min-width: 0;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li {padding-block: 12px;padding-inline: 32px 14px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li::before {inset-inline-start: 13px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > strong:first-of-type,
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:first-of-type > strong:first-of-type {min-width: 0;margin-inline-end: 10px;}
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > code:last-child,
+  .callout[data-callout="diagram"][data-callout-metadata="rows"] > .callout-content > ul > li > p:last-of-type > code:last-child {float: none;display: inline-block;margin-top: 0;margin-inline-start: 8px;}
 }
-.callout[data-callout="diagram"] > .callout-content > p {margin: 14px 0 0;text-align: center;font-size: 11px;color: var(--ds-faint);}
+.callout[data-callout="diagram"] > .callout-content > p {margin: 14px 0 0;text-align: center;font-size: 11px;color: var(--ds-muted);}
 @media print {
   .callout[data-callout="diagram"] {break-inside: avoid;page-break-inside: avoid;}
   body:is(.theme-light,.theme-dark) :is(.markdown-rendered,.markdown-source-view) .callout[data-callout="diagram"],
@@ -1096,7 +1135,6 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     --ds-inset-bg: rgba(34,28,18,.045);
     --ds-glass-paper-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .048 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>");
     --ds-glass-grain-opacity: .75;
-    --divider-color: transparent;
   }
   body.aw-glass.aw-glass-fog-light:not(.is-translucent):not(.is-popout-modal) {--ds-glass-grain-opacity: .45;}
   body.aw-glass.aw-glass-fog-strong:not(.is-translucent):not(.is-popout-modal) {--ds-bg: #f8f2e2;--ds-canvas: #f8f2e2;--ds-glass-grain-opacity: 1;}
@@ -1147,7 +1185,7 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     --workspace-background-translucent: rgba(255,255,255,.005);
     --titlebar-background: transparent;
     --titlebar-background-focused: transparent;
-    --divider-color: transparent;
+    --divider-color: var(--aw-trans-line);
     background: transparent !important;
   }
   body.is-translucent.aw-glass-fog-light:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) {--aw-trans-shell: rgba(255,255,255,.02);}
@@ -1261,6 +1299,17 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
+  /* Graph view floating controls: translucent control card over transparent canvas, transparent when collapsed. */
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls:not(.is-close) {
+    background: color-mix(in srgb, var(--ds-paper) 84%, transparent) !important;
+    border: 1px solid var(--aw-trans-edge) !important;
+    box-shadow: inset 0 1px 0 var(--aw-trans-rim), var(--ds-elev-2) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls.is-close {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
 
   /* Popout windows remain 100% opaque so detached panes and settings never flash black. */
   html:has(body:is(.is-popout-window,.is-popout-modal)) {
@@ -1294,6 +1343,9 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen)
     :is(.app-container,.workspace,.workspace-split.mod-root,.workspace-split.mod-left-split,.workspace-split.mod-right-split,.workspace-ribbon.mod-primary,.workspace-ribbon,.workspace-sidedock-vault-profile) {
     background: var(--ds-bg) !important;
+  }
+  body.is-translucent:not(.is-popout-window):not(.is-popout-modal):not(.is-fullscreen) .graph-controls:not(.is-close) {
+    background: var(--ds-paper) !important;
   }
 }
 @media (forced-colors:active) {
@@ -1369,7 +1421,8 @@ body.theme-dark .callout[data-callout="diagram"] > .callout-content > ul > li {b
   .markdown-rendered .inline-title {font-size:var(--ds-title-size);font-family:var(--ds-font-academic-heading);text-align:center;margin:0 0 16pt;}
   .markdown-rendered :is(h1,h2,h3,h4,h5,h6) {break-after:avoid;page-break-after:avoid;margin-block-start:14pt;margin-block-end:6pt;}
   .markdown-rendered :is(p,li) {orphans:3;widows:3;}
-  .markdown-rendered a {color:inherit;text-decoration:none;}
+  .markdown-rendered a,
+  body :is(.markdown-rendered,.markdown-source-view,.metadata-container) :is(.internal-link.is-unresolved,.cm-s-obsidian .is-unresolved .cm-underline,.is-unresolved .cm-underline) {color:inherit;text-decoration:none;}
   .markdown-rendered :is(.table-wrapper,.el-table) {overflow:visible;max-width:100%;}
   .markdown-rendered table {width:100%;max-width:100%;table-layout:auto;break-inside:auto;box-shadow:none;}
   .markdown-rendered table :is(th,td) {padding:5pt 6pt;font-size:var(--ds-table-size);overflow-wrap:anywhere;white-space:normal;}

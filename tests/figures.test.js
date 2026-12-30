@@ -173,4 +173,12 @@ test('round-3 figure modal preserves surrounding prose on mixed selection, rejec
   await bang.modal.insert();
   assert.doesNotMatch(bang.content,/!!\[\[/);
   assert.match(bang.content,/!\[\[附件\/old\.png\|640\]\]/);
+
+  // Round-6: convertSelection handles invalid/oversized image dimensions (300x0, 5000) without throwing.
+  const zeroH=fixture({content:'![[a.png|300x0]]',selection:'![[a.png|300x0]]',from:{line:0,ch:0},to:{line:0,ch:16}});
+  assert.equal(zeroH.convertSelection(zeroH.editor),true);
+  assert.equal(zeroH.content,'> [!figure|center]\n> ![[a.png|300x0]]\n');
+  const huge=fixture({content:'![[a.png|5000]]',selection:'![[a.png|5000]]',from:{line:0,ch:0},to:{line:0,ch:15}});
+  assert.equal(huge.convertSelection(huge.editor),true);
+  assert.equal(huge.content,'> [!figure|center]\n> ![[a.png]]\n');
 });

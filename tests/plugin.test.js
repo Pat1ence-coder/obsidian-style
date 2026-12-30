@@ -353,3 +353,24 @@ test('scheduleRefresh safely skips deferred or stub workbench leaves without ref
   assert.equal(refreshed,1);
   plugin.onunload();await plugin.saveQueue;
 });
+
+test('round-6 trackUpdate ignores Live Preview table-cell sub-editors to prevent double-counting and false cell tasks',async()=>{
+  const {plugin,update,TFile}=fixture();await plugin.onload();
+  const mainView={dom:{closest:()=>null}},cellView={dom:{closest:sel=>sel==='.cm-table-widget'?{}:null}};
+  const makeSubUpdate=(before,after,view,editorCm)=>{
+    const u=update(before,after,true,'table.md','input.type');
+    u.view=view;
+    u.state={field:()=>({file:new TFile('table.md'),editor:{cm:editorCm}})};
+    return u;
+  };
+  // Cell CM update (different view from info.editor.cm and inside .cm-table-widget) must be ignored.
+  plugin.extension(makeSubUpdate('cell','cellabcde',cellView,mainView));
+  plugin.extension(makeSubUpdate('','- [x] celltask',cellView,mainView));
+  const today=Core.dayKey();
+  assert.equal(plugin.data.days[today]?.characters||0,0,'cell sub-editor never inflates character count');
+  assert.equal(plugin.data.days[today]?.tasks||0,0,'cell checkbox never counts as a completed note task');
+  // Main document CM update still counts normally.
+  plugin.extension(makeSubUpdate('| cell |','| cellabcde |',mainView,mainView));
+  assert.equal(plugin.data.days[today].characters,5);
+  plugin.onunload();await plugin.saveQueue;
+});

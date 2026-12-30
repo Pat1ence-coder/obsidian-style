@@ -65,4 +65,15 @@ test('paste: the plugin takes over only clear source pastes, and only when switc
   assert.deepEqual(run({'text/html':'<p>网页</p>','text/plain':'网页'}),{taken:false,inserted:null,scrolled:false});
   plugin.data.settings.pasteSource=false;
   assert.deepEqual(run(table),{taken:false,inserted:null,scrolled:false},'switched off');
+
+  // Round-6: preserve Obsidian native URL-over-selection link wrapping and respect autoConvertHtml: false.
+  plugin.data.settings.pasteSource=true;
+  const urlFromCode={'text/html':vscodeHTML(['https://example.com/docs']),'text/plain':'https://example.com/docs'};
+  let urlTaken=false;
+  const urlEvt={defaultPrevented:false,preventDefault(){this.defaultPrevented=true;urlTaken=true;},clipboardData:{files:[],getData:t=>urlFromCode[t]??''}};
+  handlers['editor-paste'](urlEvt,{somethingSelected:()=>true,getSelection:()=>'API 文档',replaceSelection(){throw Error('must not overwrite selection');}});
+  assert.equal(urlTaken,false,'URL pasted over selection is left to Obsidian tryPasteUrl');
+
+  plugin.app.vault={getConfig:k=>k==='autoConvertHtml'?false:undefined};
+  assert.deepEqual(run(table),{taken:false,inserted:null,scrolled:false},'skips interception when autoConvertHtml is off');
 });

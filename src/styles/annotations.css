@@ -88,7 +88,7 @@ body .cm-highlight:has(.aw-annot-target) {background-color: transparent;}
   white-space: normal;
   overflow-wrap: break-word;
   line-height: 1.24;
-  text-align: left;
+  text-align: start;
   transform: var(--aw-annot-shift) rotate(-1.3deg);
 }
 .aw-annot-se {--aw-annot-room: -3.45em;}
@@ -333,13 +333,21 @@ body.aw-annot-recall .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .
 .aw-ac-empty {padding: 36px 12px;text-align: center;font-size: 12.5px;color: var(--ds-muted, var(--text-muted));}
 .aw-ac-group {display: flex;flex-direction: column;gap: 5px;}
 .aw-ac-group + .aw-ac-group {margin-top: 8px;}
-.aw-ac-group-head {display: flex;align-items: baseline;gap: 6px;padding: 0 4px 2px;}
+.aw-ac-group-head {display: flex;align-items: baseline;gap: 6px;min-width: 0;padding: 0 4px 2px;}
 .aw-ac .aw-ac-group-name {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   height: auto;
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: start;
   font-size: 12px;
   font-weight: 600;
   color: var(--ds-heading, var(--text-normal));
@@ -419,6 +427,19 @@ body.mod-rtl .aw-ac-actions {background: linear-gradient(270deg, transparent, va
 @media (prefers-reduced-motion: reduce) {
   .aw-annot-target.aw-annot-jump-flash {animation: none;}
   .aw-ac-item,.aw-ac-actions {transition: none;}
+}
+
+@media (forced-colors: active) {
+  .markdown-reading-view .aw-annot:not(.aw-annot-c-rainbow) .aw-annot-text:focus-visible,
+  .markdown-reading-view .aw-annot.aw-annot-c-rainbow .aw-annot-text:focus-visible {outline: 2px solid Highlight;outline-offset: 2px;}
+  .aw-annot-summary-search:is(:focus,:focus-visible),
+  .aw-annot-quick .aw-annot-quick-field input:is(:focus,:focus-visible),
+  .aw-ac .aw-ac-search input:is(:focus,:focus-visible) {outline: 2px solid Highlight;outline-offset: 1px;}
+  .aw-ac-scope {border: 1px solid ButtonBorder;}
+  .aw-annot-modal .aw-annot-choice[aria-pressed="true"],
+  .aw-ac .aw-ac-scope-btn[aria-pressed="true"] {border: 1px solid Highlight;outline: 1px solid Highlight;}
+  .aw-annot-c-rainbow .aw-annot-text,
+  .aw-ac-item.aw-annot-c-rainbow .aw-ac-note {background: none;-webkit-background-clip: border-box;background-clip: border-box;color: CanvasText;}
 }
 
 @media print {

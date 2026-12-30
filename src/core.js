@@ -215,11 +215,24 @@ function doneTasks(doc, ranges) {
   const lines = doc.sliceString(0, maxEnd).split('\n');
   let i = 0, pos = 0, fence = null, total = 0;
   if (lines[0]?.replace(/\r$/,'').trim() === '---') {
-    let close = 1;
-    while (close < lines.length && !/^(?:---|\.\.\.)\s*$/.test(lines[close].replace(/\r$/,''))) close++;
-    if (close < lines.length) {
-      for (let k = 0; k <= close; k++) pos += lines[k].length + 1;
-      i = close + 1;
+    // Look ahead past maxEnd so incremental edits inside valid YAML frontmatter still see the closing "---".
+    let fmEndPos = -1;
+    if (typeof doc.line === 'function' && Number.isInteger(doc.lines)) {
+      for (let n = 2; n <= doc.lines; n++) {
+        if (/^(?:---|\.\.\.)\s*$/.test(doc.line(n).text.replace(/\r$/,''))) { fmEndPos = doc.line(n).to; break; }
+      }
+    } else {
+      const restStart = lines[0].length + 1;
+      const rest = doc.sliceString(restStart).split('\n');
+      let p = restStart;
+      for (const r of rest) {
+        if (/^(?:---|\.\.\.)\s*$/.test(r.replace(/\r$/,''))) { fmEndPos = p + r.length; break; }
+        p += r.length + 1;
+      }
+    }
+    if (fmEndPos >= 0) {
+      if (maxEnd <= fmEndPos) return 0;
+      while (i < lines.length && pos <= fmEndPos) { pos += lines[i].length + 1; i++; }
     }
   }
   for (; i < lines.length; i++) {

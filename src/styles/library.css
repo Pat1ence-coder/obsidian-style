@@ -175,8 +175,8 @@ body.mod-rtl .aw-lib select.aw-lib-pill {background-position: left 7px center;}
   color: #fff;
   background: rgba(16,24,40,.68);
 }
-.aw-lib-badges > .aw-lib-kind-gif {background: rgba(var(--ds-tone-4,236,136,52),.92);}
-.aw-lib-badges > .aw-lib-kind-svg {background: rgba(var(--ds-tone-3,139,108,240),.9);}
+.aw-lib-badges > .aw-lib-kind-gif {background: color-mix(in srgb, rgb(var(--ds-tone-4,204,108,42)) 72%, #18191c);}
+.aw-lib-badges > .aw-lib-kind-svg {background: color-mix(in srgb, rgb(var(--ds-tone-3,126,98,196)) 72%, #18191c);}
 .aw-lib-mini-swatches {
   position: absolute;
   right: 8px;
@@ -235,6 +235,8 @@ body.mod-rtl .aw-lib select.aw-lib-pill {background-position: left 7px center;}
 body.theme-dark .aw-lib-card {box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 6px 18px rgba(0,0,0,.35);}
 body.theme-dark .aw-lib-card:hover {box-shadow: 0 0 0 2px rgba(var(--ds-tone-accent,132,146,228),.65), 0 8px 22px rgba(0,0,0,.45);}
 body.theme-dark .aw-lib-card:focus-visible {outline: none;box-shadow: 0 0 0 2px var(--ds-accent, var(--interactive-accent)), 0 8px 22px rgba(0,0,0,.45);}
+body.theme-dark .aw-lib-badges > .aw-lib-kind-gif {color: var(--ds-on-accent, #18191c);background: rgba(var(--ds-tone-4,222,138,74),.95);}
+body.theme-dark .aw-lib-badges > .aw-lib-kind-svg {color: var(--ds-on-accent, #18191c);background: rgba(var(--ds-tone-3,164,140,226),.95);}
 body.theme-dark .aw-lib .aw-lib-star {color: rgba(255,255,255,.2);}
 body.theme-dark .aw-lib .aw-lib-stars .aw-lib-star:hover ~ .aw-lib-star {color: rgba(255,255,255,.2);}
 body.theme-dark .aw-lib .aw-lib-star.is-on,
@@ -406,4 +408,18 @@ body.theme-dark .aw-lib-modal .aw-lib-inspect-star:not(.is-on) {color: rgba(255,
 
 @media (prefers-reduced-motion: reduce) {
   .aw-lib-card,.aw-lib-stars,.aw-lib-thumb img,.aw-lib-stage-img {transition: none;}
+}
+@media (forced-colors: active) {
+  .aw-lib-card {border: 1px solid ButtonBorder;}
+  .aw-lib-card:focus-visible,
+  body.theme-dark .aw-lib-card:focus-visible {outline: 2px solid Highlight;outline-offset: 2px;}
+  .aw-lib-sizes,
+  .aw-lib .aw-lib-chip,
+  .aw-lib-modal .aw-lib-chip,
+  .aw-lib .aw-lib-tag,
+  .aw-lib-badges > span {border: 1px solid ButtonBorder;}
+  .aw-lib .aw-lib-row[aria-pressed="true"],
+  .aw-lib .aw-lib-tag[aria-pressed="true"],
+  .aw-lib .aw-lib-size[aria-pressed="true"],
+  .aw-lib .aw-lib-tool[aria-pressed="true"] {border: 1px solid Highlight;outline: 1px solid Highlight;}
 }

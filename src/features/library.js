@@ -122,7 +122,7 @@ class Library extends Component{
     if(this.timer||!this.views().length)return;
     this.timer=window.setTimeout(()=>{this.timer=0;for(const v of this.views())v.refreshWhenShown();},300);
   }
-  refreshNow(){this.cache=null;for(const v of this.views())v.refresh();}
+  refreshNow(){window.clearTimeout(this.timer);this.timer=0;this.cache=null;for(const v of this.views())v.refresh();}
   items(){
     if(!this.cache){
       this.links??=L.references(this.app.metadataCache.resolvedLinks);
@@ -184,8 +184,8 @@ class Library extends Component{
       img.onload=done;img.onerror=done;img.src=this.app.vault.getResourcePath(file);
     }
   }
-  setRating(path,n){L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();}
-  setTags(path,tags){L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();}
+  setRating(path,n){if(!this.file(path))return false;L.setRating(this.plugin.data.library,path,n);this.plugin.changed();this.refreshNow();return true;}
+  setTags(path,tags){if(!this.file(path))return false;L.setTags(this.plugin.data.library,path,tags);this.plugin.changed();this.refreshNow();return true;}
   editableMarkdownLeaf(){
     const leaves=this.app.workspace.getLeavesOfType?.('markdown');
     const alive=leaf=>!Array.isArray(leaves)||leaves.includes(leaf);
@@ -727,10 +727,12 @@ class LibraryView extends ItemView{
   }
   editTags(path,after){
     const item=this.library.items().find(i=>i.path===path);if(!item)return;
-    new TagsModal(this.app,{name:item.name+'.'+item.ext,tags:item.tags,known:L.tagCounts(this.library.items()).map(t=>t.tag)},tags=>{
-      this.library.setTags(path,tags);
-      after?.();
-    }).open();
+    let targetPath=path;
+    const modal=new TagsModal(this.app,{name:item.name+'.'+item.ext,tags:item.tags,known:L.tagCounts(this.library.items()).map(t=>t.tag),path:targetPath},tags=>{
+      if(this.library.setTags(targetPath,tags))after?.();
+    });
+    modal.onPathChange=next=>{targetPath=next;};
+    modal.open();
   }
 }
 
@@ -760,16 +762,28 @@ class ImagePreviewModal extends Modal{
     this.path=pool[next].path;this.zoomed=false;
     this.render();
   }
+  syncPool(){
+    this.library.cache=null;
+    if(typeof this.library.refreshNow==='function')this.library.refreshNow();
+    if(typeof this.view.refresh==='function'&&!this.library.views?.().includes?.(this.view))this.view.refresh();
+  }
   onOpen(){
     const el=this.contentEl,doc=el.ownerDocument;
     this.modalEl?.classList?.add?.('aw-lib-modal','aw-lib-lightbox-modal');
     el.addClass('aw-lib-modal');el.addClass('aw-lib-lightbox');
     if(typeof this.app?.vault?.on==='function'){
       this.vaultRefs.push(
-        this.app.vault.on('delete',file=>{if(file?.path===this.path)this.close();}),
+        this.app.vault.on('delete',file=>{
+          if(!file?.path)return;
+          if(file.path===this.path||this.path.startsWith(file.path+'/'))this.close();
+          else{this.syncPool();this.render();}
+        }),
         this.app.vault.on('rename',(file,oldPath)=>{
-          if(oldPath!==this.path)return;
-          this.path=file.path;this.render();
+          if(!file?.path||!oldPath)return;
+          const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
+          if(next)this.path=next;
+          this.syncPool();
+          if(next||this.view.list?.some?.(i=>i.path===file.path))this.render();
         }),
       );
     }
@@ -918,14 +932,29 @@ class ImagePreviewModal extends Modal{
 }
 
 class TagsModal extends Modal{
-  constructor(app,{name,tags,known},submit){super(app);this.name=name;this.tags=tags;this.known=known;this.submit=submit;}
+  constructor(app,{name,tags,known,path=''},submit){super(app);this.name=name;this.tags=tags;this.known=known;this.path=path;this.submit=submit;this.vaultRefs=[];}
   onOpen(){
     const el=this.contentEl;el.addClass('aw-lib-modal');this.setTitle('编辑标签');
     let input;
-    new Setting(el).setName(this.name).addText(t=>{
+    const field=new Setting(el).setName(this.name).addText(t=>{
       input=t.inputEl;t.setValue(this.tags.join(' ')).setPlaceholder('封面 配色 灵感');
       t.inputEl.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();this.done(input.value);}});
     });
+    if(this.path&&typeof this.app?.vault?.on==='function'){
+      this.vaultRefs.push(
+        this.app.vault.on('delete',file=>{
+          if(file?.path&&(file.path===this.path||this.path.startsWith(file.path+'/')))this.close();
+        }),
+        this.app.vault.on('rename',(file,oldPath)=>{
+          if(!file?.path||!oldPath)return;
+          const next=oldPath===this.path?file.path:this.path.startsWith(oldPath+'/')?file.path+this.path.slice(oldPath.length):null;
+          if(!next)return;
+          this.path=next;this.name=next.split('/').pop();
+          this.onPathChange?.(next);
+          if(typeof field.setName==='function')field.setName(this.name);
+        }),
+      );
+    }
     const others=this.known.filter(t=>!this.tags.includes(t));
     if(others.length){
       const box=el.createDiv({cls:'aw-lib-tags aw-lib-known'});
@@ -938,7 +967,11 @@ class TagsModal extends Modal{
     window.setTimeout(()=>input?.focus(),0);
   }
   done(text){this.submit(L.parseTags(text));this.close();}
-  onClose(){this.contentEl.empty();}
+  onClose(){
+    for(const ref of this.vaultRefs||[])this.app?.vault?.offref?.(ref);
+    this.vaultRefs=[];
+    this.contentEl.empty();
+  }
 }
 
 module.exports={Library,LibraryView,ImagePreviewModal,TagsModal,sampleImageColors,extractImageFiles,cleanFilter,VIEW};

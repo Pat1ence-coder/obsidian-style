@@ -235,4 +235,11 @@ test('round-5 core guards: midnight rollover never produces focus > minutes, and
   const before='---\ntags:\n  - [ ] fm\n---\n\n```md\n- [ ] code\n```\n\n- [ ]nospace\n- [ ] real task\n';
   const after ='---\ntags:\n  - [x] fm\n---\n\n```md\n- [x] code\n```\n\n- [x]nospace\n- [x] real task\n';
   assert.equal(C.taskDelta(tr(before,after)),1,'only real task outside frontmatter/code counts');
+
+  // Round-6: incremental 1-char edit inside valid YAML frontmatter whose closing "---" lies after maxEnd.
+  const fmBefore='---\ntitle: test\nitems:\n  - [ ] fm-item\n---\n\n正文\n';
+  const fmAfter ='---\ntitle: test\nitems:\n  - [x] fm-item\n---\n\n正文\n';
+  const idx=fmBefore.indexOf('[ ]')+1;
+  const incTr={startState:{doc:doc(fmBefore)},newDoc:doc(fmAfter),changes:{iterChanges:fn=>fn(idx,idx+1,idx,idx+1)}};
+  assert.equal(C.taskDelta(incTr),0,'incremental frontmatter task edit still sees closing --- and returns 0');
 });

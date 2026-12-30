@@ -120,8 +120,8 @@ test('document snippet ships flat borderless chrome with opaque floats and a scr
   assert.match(css,/mod-sidedock \.workspace-tabs > \.workspace-tab-container \{\s*margin: 0;\s*border: 0;\s*border-radius: 0;\s*background: transparent;\s*box-shadow: none;/,'sidebars sit flat on the window sheet');
   assert.match(css,/\.workspace-split\.mod-root,\s*\.workspace-split\.mod-root :is\([^)]*\.workspace-leaf-content[^)]*\) \{\s*margin: 0;\s*padding: 0;\s*border: 0;\s*border-radius: 0;\s*background: transparent;\s*box-shadow: none;/,'the note sits flat on the window sheet without a separate white card');
   assert.doesNotMatch(css,/\.workspace-split\.mod-root \{--background-primary: transparent;\}/,'root --background-primary stays opaque for Canvas/PDF/popups');
-  assert.match(css,/--divider-color: transparent;/,'no permanent vertical divider line');
-  assert.match(css,/\.workspace-leaf-resize-handle \{border-color: transparent;\}/);
+  assert.match(css,/--divider-color: var\(--ds-border\);/,'core structural dividers stay visible');
+  assert.match(css,/\.workspace-leaf-resize-handle \{--divider-color: transparent;border-color: transparent;\}/,'resize handles stay invisible at rest');
   assert.match(css,/--ds-frost: var\(--ds-grain\), var\(--ds-glass-sheen\), var\(--ds-paper\);/,'floating surfaces end on an opaque paper layer');
   assert.match(css,/--ds-grain: url\("data:image\/svg\+xml;utf8,<svg [^\n]*<\/svg>"\);\n/,'the grain is one intact declaration');
   assert.match(css,/\.mod-root \.workspace-tabs:not\(\.mod-stacked\) \.workspace-tab-header \{align-self: center;/,'note tabs clear the window top without collapsing stacked vertical spines');
@@ -286,7 +286,7 @@ test('small fixes stay: search text clears its buttons, no permanent divider, no
   const css=fs.readFileSync(path.join(root,'dist/snippets/style.css'),'utf8'),plugin=fs.readFileSync(path.join(root,'dist/algorithm-workbench/styles.css'),'utf8');
   assert.match(css,/\.search-input-container input \{padding-inline-end: 32px;text-overflow: ellipsis;\}/);
   assert.match(css,/\.search-input-container:has\(\.input-right-decorator\) input \{padding-inline-end: 64px;\}/,'room for the Aa match-case toggle');
-  assert.match(css,/body:is\(\.theme-light,\.theme-dark\) \{[^}]*--divider-color: transparent;/,'no permanent vertical divider line');
+  assert.match(css,/\.workspace-leaf-resize-handle \{--divider-color: transparent;border-color: transparent;\}/,'no permanent vertical divider line on split resize handles');
   assert.match(plugin,/\.cm-embed-block:has\(\.callout\[data-callout="figure"\]\):hover \{box-shadow:none;\}/);
   // Newer Chromium ignores ::-webkit-scrollbar once scrollbar-color is set, so the standard property must be there.
   assert.match(plugin,/\.aw-has-ruler :is\(\.cm-scroller,\.markdown-preview-view\) \{scrollbar-width: none;\}/);
@@ -393,7 +393,7 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(plugin,/\.aw-view \.aw-tip\.is-shown \{display: none !important;\}/);
   // 8. Round-3 callout blend-mode reset, diagram rows narrow wrap, summary modal wrap, Lightbox block ellipsis & reduced-motion override.
   assert.match(snippet,/\.callout:not\(\[data-callout="figure"\],\[data-callout="table"\]\) \{[^}]*mix-blend-mode: normal;/);
-  assert.match(snippet,/\.callout\[data-callout="diagram"\]\[data-callout-metadata="rows"\] > \.callout-content > ul > li \{flex-wrap: wrap;/);
+  assert.match(snippet,/\.callout\[data-callout="diagram"\]\[data-callout-metadata="rows"\] > \.callout-content > ul > li \{position: relative;display: flow-root;/);
   assert.match(plugin,/\.aw-annot-modal button\.aw-annot-summary-item \{[^}]*white-space: normal;/);
   assert.match(plugin,/\.aw-lib-modal button\.aw-lib-inspect-folder,\s*\.aw-lib-modal button\.aw-lib-inspect-ref \{\s*display: block;/);
   assert.match(plugin,/@media \(prefers-reduced-motion:reduce\) \{\s*\.aw-ruler,[\s\S]*?transition: none !important;/);
@@ -412,18 +412,38 @@ test('round-2 Obsidian 1.15.1 CSS compatibility guards: callout color, table hea
   assert.match(snippet,/body:not\(\.is-mobile\) \.workspace-split\.mod-root \.view-header \{margin: 0;padding: 0 10px;/);
   assert.match(snippet,/\.callout\[data-callout="table"\] > \.callout-content \{display:block !important;height:auto !important;overflow:visible;\}/);
   // 10. Round-5 guards: Dark Mode core accent controls contrast, clickable-icon hover preservation, macOS Settings dropdown, dark print <mark> & --code-tag, forced-colors, Decor RTL/mobile/z-index, Find bar transparency, --icon-color-active, unresolved/external links, and table add-btn border.
-  assert.match(snippet,/body\.theme-dark :is\([\s\S]*?\.tag-pane-tag\.is-active[\s\S]*?\.flair\.mod-pop[\s\S]*?\) \{color: var\(--ds-on-accent\);\}/);
-  assert.match(snippet,/\.clickable-icon:not\(\.is-active,\.mod-warning,\.mod-cta,\.metadata-property-warning-icon,\[aria-disabled="true"\],:disabled\):hover/);
-  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown[\s\S]*?box-shadow: none;/);
+  assert.match(snippet,/body\.theme-dark :is\([\s\S]*?\.tag-pane-tag\.is-active[\s\S]*?\.flair\.mod-pop[\s\S]*?\) \{\s*color: var\(--ds-on-accent\);/);
+  assert.match(snippet,/@media \(hover: hover\) \{\s*\.clickable-icon:not\(\.is-active,\.mod-warning,\.mod-cta,\.metadata-property-warning-icon,\[aria-disabled="true"\],:disabled\):hover/);
+  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown:not\(:focus-visible\)[\s\S]*?box-shadow: none;/);
   assert.match(snippet,/--code-tag:#222;/);
   assert.match(snippet,/color-scheme:light;/);
   assert.match(snippet,/\.print \.markdown-preview-view mark \{color:var\(--ds-text\);\}/);
   assert.match(snippet,/--icon-color-active: var\(--ds-accent\);/);
   assert.match(snippet,/--link-external-decoration: none;/);
-  assert.match(snippet,/a\.internal-link\.is-unresolved \{text-decoration: underline dashed/);
+  assert.match(snippet,/:is\(\.internal-link\.is-unresolved,\.cm-s-obsidian \.is-unresolved \.cm-underline,\.is-unresolved \.cm-underline\) \{text-decoration: underline dashed/);
   assert.match(snippet,/--table-add-button-border-width: 1px;/);
   assert.match(snippet,/\.mod-active \.document-search-container \{background-color: transparent;\}/);
   assert.match(plugin,/inset-inline-end: 28px;/);
   assert.match(plugin,/body\.is-mobile \.aw-decor,\s*body\.is-screenshotting \.aw-decor/);
   assert.match(plugin,/@media \(forced-colors:active\) \{[\s\S]*?\.aw-has-ruler \.aw-ruler \{display: none !important;\}/);
+  // 11. Round-6 CSS guards: dark table drag handle token, macOS dropdown focus ring, LP/Properties/print unresolved links,
+  //     dark active chevron/dragged tag contrast, library GIF/SVG contrast, forced-colors focus/bars, LP <hr>, double focus ring,
+  //     diagram rows flow-root, ruler z-index, translucent graph-controls, annotation center filename truncation and RTL text-align.
+  assert.match(snippet,/body\.theme-dark \{\s*--table-drag-handle-color-active: var\(--ds-on-accent\);/);
+  assert.match(snippet,/body\.mod-macos:not\(\.is-mobile\) \.modal\.mod-settings select\.dropdown:focus-visible \{box-shadow: 0 0 0 2px var\(--ds-accent\);\}/);
+  assert.match(snippet,/--link-unresolved-decoration-style: dashed;/);
+  assert.match(snippet,/\.metadata-property-value \.clickable-icon:not\([^)]*\):hover \{background-color: transparent;\}/);
+  assert.match(snippet,/button:not\(\.mod-cta,\.mod-warning,\.clickable-icon\):focus-visible \{box-shadow: none;outline: 2px solid var\(--ds-accent\);/);
+  assert.match(snippet,/\.markdown-source-view\.mod-cm6 \.hr\.cm-line hr \{height:1px;border:0;background:linear-gradient/);
+  assert.match(snippet,/\.graph-controls:not\(\.is-close\) \{\s*background: color-mix\(in srgb, var\(--ds-paper\) 84%, transparent\) !important;/);
+  assert.match(plugin,/body\.theme-dark \.aw-lib-badges > \.aw-lib-kind-gif \{color: var\(--ds-on-accent, #18191c\);/);
+  assert.match(plugin,/\.aw-lib-card:focus-visible,\s*body\.theme-dark \.aw-lib-card:focus-visible \{outline: 2px solid Highlight;/);
+  assert.match(plugin,/\.aw-ac \.aw-ac-group-name \{[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;/);
+  assert.match(plugin,/\.aw-annot-pin \.aw-annot-text \{[\s\S]*?text-align: start;/);
+  assert.match(plugin,/body:is\(\.theme-light,\.theme-dark\) \.aw-ruler \{[\s\S]*?z-index: 12;/);
+  assert.match(plugin,/\.aw-ruler:hover,body:is\(\.theme-light,\.theme-dark\) \.aw-ruler\.is-dragging \{opacity: 1;z-index: 110;\}/);
+  assert.match(plugin,/\.aw-view \.aw-segment-item\[aria-pressed="true"\] \{border:1px solid Highlight;/);
+  assert.match(plugin,/button\.aw-figure-option\[aria-pressed="true"\] \{border:1px solid Highlight;/);
+  const mat=fs.readFileSync(path.join(root,'src/styles/materials.css'),'utf8');
+  assert.ok(mat.lastIndexOf('@media (forced-colors:active)')>mat.indexOf('border-color: transparent;'),'materials.css forced-colors block comes after transparent CTA border');
 });

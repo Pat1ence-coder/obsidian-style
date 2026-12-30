@@ -21,26 +21,34 @@ function formatSizePart(match) {
   if(!match)return null;
   const w=Number(match[1]);
   if(!(w>=1))return null;
-  return match[2]?`${w}x${Number(match[2])}`:String(w);
+  if(match[2]!=null){
+    const h=Number(match[2]);
+    if(!(h>=1))return null;
+    return `${w}x${h}`;
+  }
+  return String(w);
 }
 function parseWikiInner(inner) {
   if(!inner)return null;
   const split=splitTrailingPipe(inner);
   if(split){
     const sizeMatch=SIZE_PART.exec(split.tail);
-    if(sizeMatch&&split.prefix){
-      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    const size=formatSizePart(sizeMatch);
+    if(size&&split.prefix){
+      return {prefix:split.prefix,sep:split.sep,width:Number(sizeMatch[1]),size};
     }
   }
   return {prefix:inner,sep:'|',width:null,size:null};
 }
 function parseMdAlt(alt) {
   const bare=SIZE_PART.exec(alt);
-  if(bare)return {alt:'',sep:'',bareSize:true,width:Number(bare[1])||null,size:formatSizePart(bare)};
+  const bareFormatted=formatSizePart(bare);
+  if(bareFormatted)return {alt:'',sep:'',bareSize:true,width:Number(bare[1]),size:bareFormatted};
   const split=splitTrailingPipe(alt);
   if(split){
     const sizeMatch=SIZE_PART.exec(split.tail);
-    if(sizeMatch)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1])||null,size:formatSizePart(sizeMatch)};
+    const size=formatSizePart(sizeMatch);
+    if(size)return {alt:split.prefix,sep:split.sep,bareSize:false,width:Number(sizeMatch[1]),size};
   }
   return {alt,sep:'|',bareSize:false,width:null,size:null};
 }

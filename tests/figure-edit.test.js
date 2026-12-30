@@ -477,3 +477,35 @@ test('round-5 figure guards: native ![300](a.png), spaces around x, escaped pipe
   const toolsCss=fs.readFileSync(path.join(__dirname,'../src/styles/figure-tools.css'),'utf8');
   assert.match(toolsCss,/\.callout\[data-callout="figure"\]\.is-collapsed > \.aw-figure-bar \{display:none;\}/);
 });
+
+test('round-6 figure guards: multi-figure list at lineStart 0 edits Fig 2 without corrupting Fig 1, ignores nested figures, and preserves alt "0"',async()=>{
+  const F=require('../src/features/figure-format');
+  // 1. ![0](a.png) keeps alt "0" instead of treating "0" as a bare size; invalid 300x0 size is ignored.
+  assert.equal(F.replaceWidth('![0](a.png)',null),'![0](a.png)');
+  assert.equal(F.replaceWidth('![0](a.png)',300),'![0|300](a.png)');
+  assert.equal(F.replaceWidth('![图|0](a.png)',null),'![图|0](a.png)');
+  assert.deepEqual(F.imagesIn('![[a.png|300x0]]')[0],{text:'![[a.png|300x0]]',index:0,width:null,size:null});
+
+  // 2. Editing Fig 2 in "- > [!figure] Fig 1 / - > [!figure] Fig 2" (starting at line 0) rewrites Fig 2 only,
+  //    and nested figures inside another callout do not skew figOrdinal.
+  const listLines=['- > [!figure|center] Fig 1','  > ![[a1.png|200]]','- > [!figure|center] Fig 2','  > ![[a2.png|200]]'];
+  const {FigureTools,TFile}=loadTools();
+  let disk=listLines.join('\n')+'\n';
+  const file=new TFile('r6-list-fig.md');
+  const tools=new FigureTools({
+    app:{
+      workspace:{on(){},getLeavesOfType:()=>[{view:{file,containerEl:{contains:()=>true}}}]},
+      vault:{async process(_f,fn){disk=fn(disk);}},
+    },
+    data:{settings:{figureTools:true}},
+  });
+  const fig1={closest:()=>null,parentElement:{closest:()=>null}};
+  const nested={closest:()=>null,parentElement:{closest:sel=>sel.includes('.callout')?{}:null}};
+  const fig2={closest:()=>null,parentElement:{closest:()=>null}};
+  const sectionEl={matches:()=>false,querySelectorAll:()=>[fig1,nested,fig2]};
+  tools.contexts.set(fig1,{ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:3,text:disk})},el:sectionEl});
+  tools.contexts.set(fig2,{ctx:{getSectionInfo:()=>({lineStart:0,lineEnd:3,text:disk})},el:sectionEl});
+  assert.equal(await tools.edit(fig2,(ls,blk)=>E.setMeta(ls,blk,'left')),true);
+  assert.match(disk,/^- > \[!figure\|center\] Fig 1/m,'Fig 1 stays center');
+  assert.match(disk,/^- > \[!figure\|left\] Fig 2/m,'Fig 2 becomes left');
+});

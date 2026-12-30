@@ -64,7 +64,7 @@ body:is(.theme-light,.theme-dark) {
   --status-bar-border-color: var(--ds-border);
   --status-bar-border-width: 1px;
   --status-bar-text-color: var(--ds-muted);
-  --divider-color: transparent;
+  --divider-color: var(--ds-border);
   --divider-color-hover: var(--ds-rule);
   --nav-item-color: var(--ds-muted);
   --nav-item-color-hover: var(--ds-heading);
@@ -94,9 +94,10 @@ body:is(.theme-light,.theme-dark) {background-color: var(--ds-bg);}
 .workspace .workspace-ribbon:is(.mod-left,.mod-primary):not(.is-collapsed) {border: 0;border-right-color: transparent;box-shadow: none;}
 .workspace-sidedock-vault-profile,
 body:not(.is-mobile) .workspace .workspace-split.mod-sidedock .workspace-sidedock-vault-profile {background-color: transparent;border-top: 0;}
-/* Split resize handles act as drag affordances only; at rest there is no vertical line. */
-.workspace-leaf-resize-handle {border-color: transparent;}
-.workspace-leaf-resize-handle:is(:hover,:active) {border-color: var(--ds-rule);}
+/* Split resize handles act as drag affordances only; at rest there is no vertical line,
+   while keeping global --divider-color visible for PDF sidebars and modal splits. */
+.workspace-leaf-resize-handle {--divider-color: transparent;border-color: transparent;}
+.workspace-leaf-resize-handle:is(:hover,:active) {--divider-color: var(--ds-rule);border-color: var(--ds-rule);}
 /* Sidebars and root note share the window sheet without card frames, gutters or shadows. */
 .workspace .workspace-split.mod-sidedock,
 .workspace .workspace-split.mod-sidedock > .workspace-tabs,

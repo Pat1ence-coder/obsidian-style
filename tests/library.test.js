@@ -330,10 +330,40 @@ test('round-5 library guards: Lightbox reacts to delete/rename without orphan ra
   assert.equal(closed,false);
   assert.ok(rendered>=2);
   // Delete closes the modal and current() does not fall back to pool[0].
-  files.splice(1,1);
+  files.splice(files.indexOf(f2),1);
   view.list=lib.items();
   vaultHandlers.delete(f2);
   assert.equal(closed,true);
   assert.equal(modal.current().item,null);
   assert.equal(lib.plugin.data.library.ratings['assets/a1.png'],3);
+});
+
+test('round-6 library guards: Lightbox rename preserves pool length immediately, and deleted/renamed files never receive orphan tags',()=>{
+  const {lib,files,TFile,exports}=loadLibrary();
+  const f1=new TFile('assets/r6-a.png'),f2=new TFile('assets/r6-b.png');
+  files.push(f1,f2);
+  const listeners={};
+  lib.app.vault.on=(ev,fn)=>{(listeners[ev]??=[]).push(fn);return {ev,fn};};
+  lib.app.vault.offref=ref=>{listeners[ref.ev]=(listeners[ref.ev]||[]).filter(fn=>fn!==ref.fn);};
+  const view={app:lib.app,library:lib,list:lib.items(),refresh(){this.list=lib.items();}};
+  const beforeLen=view.list.length;
+  const modal=new exports.ImagePreviewModal(view,'assets/r6-a.png');
+  modal.close=()=>{modal.onClose();};
+  modal.render=()=>{};
+  modal.contentEl={addClass(){},empty(){},ownerDocument:{addEventListener(){},removeEventListener(){}}};
+  modal.onOpen();
+  assert.equal(modal.pool().length,beforeLen);
+  // Rename immediately refreshes the pool synchronously instead of waiting for the 300ms debounce.
+  f1.path='assets/r6-a-ren.png';
+  for(const fn of [...(listeners.rename||[])])fn(f1,'assets/r6-a.png');
+  assert.equal(modal.path,'assets/r6-a-ren.png');
+  assert.equal(modal.pool().length,beforeLen,'pool retains all sibling images right after rename');
+  modal.close();
+
+  // Deleting an image refuses orphan setTags/setRating writes.
+  files.splice(files.indexOf(f1),1);
+  assert.equal(lib.setTags('assets/r6-a-ren.png',['orphan-tag']),false);
+  assert.equal(lib.setRating('assets/r6-a-ren.png',5),false);
+  assert.equal(lib.plugin.data.library.tags['assets/r6-a-ren.png'],undefined);
+  assert.equal(lib.plugin.data.library.ratings['assets/r6-a-ren.png'],undefined);
 });

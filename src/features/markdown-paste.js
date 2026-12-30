@@ -15,6 +15,7 @@ const TABLE=/^[ \t]*\|?[^\n]*\|[^\n]*\r?\n[ \t]*(?:\|[ \t]*:?-+:?[ \t]*\||\|?[ \
 const LEAD=/^(?:\s|<meta\b[^>]*>|<\/?(?:html|head|body)\b[^>]*>|<!--[\s\S]*?-->)*/i;
 const OUTER=/^<div\b[^>]*?\sstyle\s*=\s*(["'])((?:(?!\1)[\s\S])*)\1/i;
 const PRE=/(?:^|;)\s*white-space\s*:\s*pre\s*(?:;|$)/i;
+const SINGLE_URL=/^(?:https?:\/\/|mailto:|obsidian:\/\/)[^\s<>]+$/i;
 function fromCodeEditor(html){
   const outer=OUTER.exec(html.replace(LEAD,''));
   return !!outer&&PRE.test(outer[2]);
@@ -32,11 +33,17 @@ class MarkdownPaste extends Component{
   onload(){this.registerEvent(this.app.workspace.on('editor-paste',(evt,editor)=>this.paste(evt,editor)));}
   paste(evt,editor){
     if(evt.defaultPrevented||!this.plugin.data?.settings?.pasteSource)return;
+    // When Obsidian's own "Auto convert HTML" is off, Obsidian already pastes plain text and
+    // preserves native behaviours like wrapping a selected label with a pasted URL.
+    if(this.app?.vault?.getConfig?.('autoConvertHtml')===false)return;
     const data=evt.clipboardData;
     // Files (pasted images) and Obsidian's own Markdown flavour keep their usual handling.
     if(!data||data.files?.length||data.getData('text/markdown'))return;
     const text=sourceText(data.getData('text/html'),data.getData('text/plain'));
     if(text==null)return;
+    // Preserve Obsidian's native URL-over-selection link wrapping ([selection](url)).
+    const hasSelection=typeof editor.somethingSelected==='function'?editor.somethingSelected():Boolean(editor.getSelection?.());
+    if(hasSelection&&SINGLE_URL.test(text.trim()))return;
     evt.preventDefault();
     // Marked as a paste, like Obsidian's own: counted as writing, and its own undo step.
     editor.replaceSelection(text,'input.paste');
